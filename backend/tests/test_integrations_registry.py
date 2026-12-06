@@ -302,7 +302,11 @@ def test_a_module_is_present_if_it_was_found(state: ModuleState, present: bool) 
 
 
 def test_defaults_fill_in_what_is_missing() -> None:
-    assert clean_options(NTOPNG, {}) == {"auth": "token", "interface_id": ""}
+    assert clean_options(NTOPNG, {}) == {
+        "auth": "token",
+        "interface_id": "",
+        "capture_threats": "no",
+    }
 
 
 def test_no_ntopng_interface_is_assumed_because_ntopng_numbers_them_itself() -> None:
@@ -318,12 +322,18 @@ def test_only_the_fields_that_apply_are_kept() -> None:
         NTOPNG, {"auth": "basic", "username": " admin ", "interface_id": "2", "token": "ignored"}
     )
 
-    assert options == {"auth": "basic", "username": "admin", "interface_id": "2"}
+    assert options == {
+        "auth": "basic",
+        "username": "admin",
+        "interface_id": "2",
+        "capture_threats": "no",
+    }
     assert [item.key for item in active_fields(NTOPNG, options)] == [
         "auth",
         "username",
         "password",
         "interface_id",
+        "capture_threats",
     ]
 
 
@@ -398,7 +408,7 @@ def test_a_lookup_field_that_allows_several_has_a_limit() -> None:
 
     assert raised.value.problems == {"interface_id": "Choose at most 16."}
     assert (
-        len(clean_options(NTOPNG, {"interface_id": many[: -len(f",{registry.MAX_CHOSEN}")]})) == 2
+        len(clean_options(NTOPNG, {"interface_id": many[: -len(f",{registry.MAX_CHOSEN}")]})) == 3
     )
 
 
