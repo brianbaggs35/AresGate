@@ -8,6 +8,10 @@ device has it. What matches nothing is an asset of its own. The match is worked 
 asked for and never stored, so a device that gets a lease later is merged then, and every listing
 says how it was matched.
 
+A device that makes up its hardware address, as a phone does on Wi-Fi so that it can't be followed
+from one network to the next, may use a new one now and then and so be listed as a new device each
+time. Those with the same host name are one asset: it keeps every hardware address it has used.
+
 A device on the Internet side of the network, which is the provider's and not the home's, is not
 an asset: it is counted. The firewall's own addresses are always assets, whichever side they are on.
 
@@ -15,7 +19,7 @@ All of it is read into memory and worked on there: a home network has some hundr
 the most."""
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_network
 from typing import Final, Literal
@@ -51,7 +55,9 @@ STARTING_INVENTORY: Final = timedelta(days=1)
 # An address is one the device has now if it was listed within this long of the newest one.
 CURRENT_WITHIN: Final = timedelta(hours=1)
 # Names too common to say that two machines are one.
-GENERIC_NAMES: Final = frozenset({"localhost", "ubuntu", "debian", "raspberrypi", "kali"})
+GENERIC_NAMES: Final = frozenset(
+    {"localhost", "ubuntu", "debian", "raspberrypi", "kali", "iphone", "ipad", "android", "unknown"}
+)
 
 Status = Literal["online", "recent", "away"]
 Kind = Literal["device", "host"]
@@ -73,6 +79,18 @@ class Listing:
     matched_by: MatchedBy | None = None
     # For a machine, the integration's word for how it is doing.
     state: str | None = None
+
+
+@dataclass(frozen=True)
+class Randomized:
+    """One of the made-up hardware addresses a device has used, and when and where it had it."""
+
+    # The key the device had before the assets were merged: it still finds the asset.
+    key: str
+    mac: str
+    first_seen_at: datetime
+    last_seen_at: datetime
+    addresses: tuple[Address, ...]
 
 
 @dataclass(frozen=True)
@@ -129,6 +147,14 @@ class Asset:
     suggested: str | None = None
     # What Fingerbank says it is, once it has been asked and had a match or none.
     identity: Identity | None = None
+    # Every made-up hardware address the device has used, the newest first, when it has used more
+    # than one and they were merged into this asset.
+    randomized: tuple[Randomized, ...] = ()
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        """Every key that finds this asset: its own and those of the devices merged into it."""
+        return (self.key, *(item.key for item in self.randomized if item.key != self.key))
 
 
 @dataclass(frozen=True)
@@ -334,8 +360,49 @@ def identities(db: Session) -> dict[int, Identity]:
     }
 
 
+def _merged(rows: list[DeviceSource]) -> list[Listing]:
+    """How the integrations list a device. A device that was listed under several hardware addresses
+    is listed once for each integration and way, from the first of them to the last."""
+    merged: dict[tuple[str, str], Listing] = {}
+    for row in rows:
+        item = _listing(row)
+        known = merged.get((item.source, item.via))
+        if known is not None:
+            item = replace(
+                known,
+                first_seen_at=min(known.first_seen_at, item.first_seen_at),
+                last_seen_at=max(known.last_seen_at, item.last_seen_at),
+            )
+        merged[(item.source, item.via)] = item
+    return list(merged.values())
+
+
+def _randomized(members: list[Device], parts: _Parts) -> tuple[Randomized, ...]:
+    """The hardware addresses a device has used, the newest first, when it has used several."""
+    if len(members) < 2:
+        return ()
+    return tuple(
+        Randomized(
+            key=f"device-{member.id}",
+            mac=member.mac,
+            first_seen_at=member.first_seen_at,
+            last_seen_at=member.last_seen_at,
+            addresses=tuple(
+                row.address
+                for row in sorted(
+                    parts.addresses.get(member.id, []),
+                    key=lambda row: (-row.last_seen_at.timestamp(), str(row.address)),
+                )
+            ),
+        )
+        for member in sorted(
+            members, key=lambda member: (-member.last_seen_at.timestamp(), member.id)
+        )
+    )
+
+
 def _device(
-    device: Device,
+    members: list[Device],
     parts: _Parts,
     networks: list[tuple[Network, Blocks]],
     since: datetime,
@@ -343,9 +410,19 @@ def _device(
     said: dict[str, profiles.Profile],
     named: Identity | None,
 ) -> Asset:
+    """The asset of a device, or of several that are one: the same device under the hardware
+    addresses it made up. The first of them (the oldest) names it, so its key never changes when
+    another is added."""
+    device = members[0]
+    ids = [member.id for member in members]
+    # The newest of an address's rows, where more than one of the devices had it.
+    latest: dict[Address, DeviceAddress] = {}
+    for member in ids:
+        for row in parts.addresses.get(member, []):
+            if row.address not in latest or row.last_seen_at > latest[row.address].last_seen_at:
+                latest[row.address] = row
     rows = sorted(
-        parts.addresses.get(device.id, []),
-        key=lambda row: (-row.last_seen_at.timestamp(), str(row.address)),
+        latest.values(), key=lambda row: (-row.last_seen_at.timestamp(), str(row.address))
     )
     newest = rows[0].last_seen_at if rows else None
     current = tuple(
@@ -354,7 +431,7 @@ def _device(
         if newest is not None and newest - row.last_seen_at <= CURRENT_WITHIN
     )
     older = tuple(row.address for row in rows[len(current) :])
-    machines = parts.hosts.get(device.id, [])
+    machines = [item for member in ids for item in parts.hosts.get(member, [])]
     # What a machine listed with the same address adds, if the device was never seen at it.
     extra = tuple(
         dict.fromkeys(
@@ -363,37 +440,47 @@ def _device(
             if host.address is not None and host.address not in (*current, *older)
         )
     )
-    sources = parts.sources.get(device.id, [])
+    sources = [row for member in ids for row in parts.sources.get(member, [])]
     own = any(row.own for row in sources)
-    listings = [_listing(row) for row in sources]
+    listings = _merged(sources)
     listings += [_host_listing(host, matched_by) for host, matched_by in machines]
-    last_seen_at = max([device.last_seen_at, *(item.last_seen_at for item in listings)])
-    first_seen_at = min([device.first_seen_at, *(host.first_seen_at for host, _ in machines)])
-    hostname = device.hostname or next(
+    # The one it uses now is the one it was last seen with.
+    newest_device = max(members, key=lambda member: (member.last_seen_at, member.id))
+    last_seen_at = max([newest_device.last_seen_at, *(item.last_seen_at for item in listings)])
+    first_seen_at = min(
+        [
+            *(member.first_seen_at for member in members),
+            *(host.first_seen_at for host, _ in machines),
+        ]
+    )
+    hostname = next((member.hostname for member in members if member.hostname), None) or next(
         (host.hostname for host, _ in machines if host.hostname), None
     )
+    vendor = next((member.vendor for member in members if member.vendor), None)
+    profile = next((said[key] for key in (f"device-{i}" for i in ids) if key in said), None)
     return Asset(
         key=f"device-{device.id}",
         kind="device",
-        name=hostname or device.vendor or device.mac,
+        name=hostname or vendor or newest_device.mac,
         hostname=hostname,
-        vendor=device.vendor,
-        mac=device.mac,
-        private_mac=private(device.mac),
+        vendor=vendor,
+        mac=newest_device.mac,
+        private_mac=private(newest_device.mac),
         addresses=(*current, *older, *extra),
         current=len(current),
         status=_status(listings, last_seen_at, now),
         first_seen_at=first_seen_at,
         last_seen_at=last_seen_at,
         is_new=_new(first_seen_at, since, now),
-        identified=bool(hostname or device.vendor or (named and named.state == "identified")),
+        identified=bool(hostname or vendor or (named and named.state == "identified")),
         listings=tuple(sorted(listings, key=lambda item: (item.source, item.via))),
         interfaces=_on(current, networks),
         outside=_on_internet(own, current, networks),
         own=own,
-        profile=said.get(f"device-{device.id}"),
-        suggested=profiles.suggest(hostname, device.vendor),
+        profile=profile,
+        suggested=profiles.suggest(hostname, vendor),
         identity=named,
+        randomized=_randomized(members, parts),
     )
 
 
@@ -430,11 +517,32 @@ def _host(
     )
 
 
+def _groups(devices: list[Device]) -> list[list[Device]]:
+    """The devices that are one: those that made up their hardware address and have the same host
+    name (not a generic one like ``iPhone``, which many devices have), the oldest first. Every
+    other device is a group of its own, so a device with its maker's address is never merged."""
+    named: dict[str, list[Device]] = defaultdict(list)
+    groups: list[list[Device]] = []
+    for device in devices:
+        short = _short(device.hostname) if private(device.mac) else None
+        if short is None:
+            groups.append([device])
+        elif short not in named:
+            named[short].append(device)
+            groups.append(named[short])
+        else:
+            named[short].append(device)
+    return groups
+
+
 def load(db: Session, now: datetime) -> Inventory:
     """Every asset as of ``now``, with the integrations that could list one. Those on the Internet
     side are not in it: they are counted."""
     devices = list(db.scalars(select(Device).order_by(Device.id)))
     machines = list(db.scalars(select(HostListing).order_by(HostListing.id)))
+    groups = _groups(devices)
+    # The device each one is merged into: the first of its group.
+    lead = {member.id: group[0].id for group in groups for member in group}
     parts = _Parts()
     owner: dict[Address, tuple[datetime, int]] = {}
     for row in db.scalars(select(DeviceAddress).order_by(DeviceAddress.device_id)):
@@ -444,11 +552,11 @@ def load(db: Session, now: datetime) -> Inventory:
             owner[row.address] = (row.last_seen_at, row.device_id)
     for row in db.scalars(select(DeviceSource)):
         parts.sources.setdefault(row.device_id, []).append(row)
-    by_address = {address: device_id for address, (_, device_id) in owner.items()}
+    by_address = {address: lead[device_id] for address, (_, device_id) in owner.items()}
     by_name: dict[str, set[int]] = defaultdict(set)
     for device in devices:
         if short := _short(device.hostname):
-            by_name[short].add(device.id)
+            by_name[short].add(lead[device.id])
     alone: list[HostListing] = []
     for host in machines:
         found = _match(host, by_address, by_name)
@@ -462,8 +570,8 @@ def load(db: Session, now: datetime) -> Inventory:
     said = profiles.load(db)
     named = identities(db)
     found = [
-        _device(device, parts, networks, since, now, said, named.get(device.id))
-        for device in devices
+        _device(group, parts, networks, since, now, said, named.get(group[0].id))
+        for group in groups
     ]
     found += [_host(host, networks, since, now, said) for host in alone]
     return Inventory(

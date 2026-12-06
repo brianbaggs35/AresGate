@@ -18,7 +18,7 @@ import StatTile from '@/components/StatTile.vue'
 import { nameOf, SCOPE } from '@/devices'
 import { formatAgo, formatCount, formatDateTime } from '@/format'
 import { STATUS as INCIDENT_STATUS } from '@/incidents'
-import { eventsNoteOf } from '@/inventory'
+import { eventsNoteOf, randomizedLabel } from '@/inventory'
 import { usePolling } from '@/polling'
 import { useSessionStore } from '@/stores/session'
 import { JUDGEMENT, RULING, standingTally } from '@/threatIntel'
@@ -198,6 +198,15 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
             <span v-if="data.device.asset.mac" class="text-medium-emphasis mono">
               · {{ data.device.asset.mac }}
             </span>
+            <v-chip
+              v-if="data.device.asset.private_mac"
+              size="small"
+              variant="tonal"
+              class="ml-2"
+              data-test="device-asset-private"
+            >
+              {{ randomizedLabel(data.device.asset.randomized) }}
+            </v-chip>
           </p>
           <p
             v-if="data.device.asset.profile"

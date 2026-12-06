@@ -28,6 +28,18 @@ export interface Listing {
   state: string | null
 }
 
+/**
+ * A made-up hardware address a device has used. A device that uses a new one now and then is listed
+ * under each, and is one asset when they have the same host name.
+ */
+export interface RandomizedAddress {
+  mac: string
+  first_seen_at: string
+  last_seen_at: string
+  /** The addresses it had with it, the latest first. */
+  addresses: string[]
+}
+
 /** A device, or a machine that no device matched, as the connected programs together tell it. */
 export interface Asset {
   /** What its page is at: device-12 or host-3. */
@@ -60,6 +72,8 @@ export interface Asset {
   suggested_label: string | null
   /** What the device-fingerprinting service (Fingerbank) says it is, once it has been asked. */
   identity: AssetIdentity | null
+  /** Every made-up hardware address it has used, the newest first, when it has used more than one. */
+  randomized: RandomizedAddress[]
 }
 
 /** What a device-fingerprinting service says a device is. */

@@ -91,6 +91,17 @@ describe('DeviceCard', () => {
     expect(text('device-identified')).toBe('Apple iPhone 16')
   })
 
+  it('says a home device uses a made-up hardware address, and how many it has used', async () => {
+    const one = await open(yours({ asset: deviceAsset({ private_mac: true, randomized: 0 }) }))
+    expect(one.text('device-private')).toBe('Private hardware address')
+
+    const several = await open(yours({ asset: deviceAsset({ private_mac: true, randomized: 3 }) }))
+    expect(several.text('device-private')).toBe('Randomized hardware address · 3 used')
+
+    const ordinary = await open(yours({ asset: deviceAsset() }))
+    expect(ordinary.find('device-private').exists()).toBe(false)
+  })
+
   it('names the maker when Fingerbank found no name, and says nothing when it found nothing', async () => {
     const maker = await open(
       yours({

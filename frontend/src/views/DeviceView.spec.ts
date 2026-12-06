@@ -235,6 +235,17 @@ describe('DeviceView', () => {
       expect(find('device-asset-kind').exists()).toBe(false)
     })
 
+    it('says the hardware address was made up, and how many it has used', async () => {
+      const { find } = await open({
+        route: '/devices/192.168.1.20',
+        answer: deviceDetail({
+          device: yours({ asset: deviceAsset({ private_mac: true, randomized: 2 }) }),
+        }),
+      })
+
+      expect(find('device-asset-private').text()).toBe('Randomized hardware address · 2 used')
+    })
+
     it('says what the owner said it is, and what Fingerbank says it is', async () => {
       const { find, text, wrapper } = await open({
         route: '/devices/192.168.1.20',

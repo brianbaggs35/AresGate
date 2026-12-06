@@ -4,6 +4,7 @@ import { computed } from 'vue'
 
 import type { Device } from '@/api/devices'
 import { connectionsOf, incomingShare, nameOf, SCOPE } from '@/devices'
+import { randomizedLabel } from '@/inventory'
 import { formatAgo, formatCount, formatDateTime } from '@/format'
 import TrendSpark from '@/components/TrendSpark.vue'
 import { describePort } from '@/ports'
@@ -65,7 +66,12 @@ const total = computed(() => connectionsOf(props.device))
       </div>
     </div>
 
-    <div v-if="device.incidents || device.standing || device.asset?.identity" class="device__flags">
+    <div
+      v-if="
+        device.incidents || device.standing || device.asset?.identity || device.asset?.private_mac
+      "
+      class="device__flags"
+    >
       <v-chip
         v-if="device.incidents"
         :prepend-icon="Siren"
@@ -96,6 +102,15 @@ const total = computed(() => connectionsOf(props.device))
         data-test="device-identified"
       >
         {{ device.asset.identity.name ?? device.asset.identity.manufacturer }}
+      </v-chip>
+      <v-chip
+        v-if="device.asset?.private_mac"
+        :prepend-icon="Fingerprint"
+        variant="tonal"
+        size="small"
+        data-test="device-private"
+      >
+        {{ randomizedLabel(device.asset.randomized) }}
       </v-chip>
     </div>
 

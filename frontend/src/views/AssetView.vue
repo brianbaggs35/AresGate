@@ -10,6 +10,7 @@ import AppPage from '@/components/AppPage.vue'
 import AssetCapture from '@/components/AssetCapture.vue'
 import AssetClassify from '@/components/AssetClassify.vue'
 import AssetEvents from '@/components/AssetEvents.vue'
+import AssetHardware from '@/components/AssetHardware.vue'
 import AssetIdentity from '@/components/AssetIdentity.vue'
 import AssetKindChip from '@/components/AssetKindChip.vue'
 import AssetPeers from '@/components/AssetPeers.vue'
@@ -235,6 +236,21 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
             </span>
           </div>
         </v-card>
+      </section>
+
+      <section
+        v-if="data.asset.randomized.length"
+        class="section"
+        aria-labelledby="hardware-title"
+        data-test="asset-hardware-section"
+      >
+        <h2 id="hardware-title" class="text-title-large">Hardware addresses</h2>
+        <p class="text-body-medium text-medium-emphasis">
+          It makes up a new hardware address now and then, so it was listed as
+          {{ data.asset.randomized.length }}
+          devices. They have the same name, so they are one asset.
+        </p>
+        <AssetHardware :used="data.asset.randomized" />
       </section>
 
       <section

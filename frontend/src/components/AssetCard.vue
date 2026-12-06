@@ -7,7 +7,7 @@ import AssetKindChip from '@/components/AssetKindChip.vue'
 import AssetSources from '@/components/AssetSources.vue'
 import AssetStatusChip from '@/components/AssetStatusChip.vue'
 import { kindIcon } from '@/assetKinds'
-import { addressesOf } from '@/inventory'
+import { addressesOf, randomizedLabel } from '@/inventory'
 import { formatAgo, formatDateTime } from '@/format'
 
 /**
@@ -23,6 +23,7 @@ const props = defineProps<{
 
 const addresses = computed(() => addressesOf(props.asset))
 const machine = computed(() => props.asset.kind === 'host')
+const randomized = computed(() => randomizedLabel(props.asset.randomized.length))
 /** Who made it, and its hardware address, when the name is not already one of them. */
 const vendor = computed(() => (props.asset.name === props.asset.vendor ? null : props.asset.vendor))
 const mac = computed(() => (props.asset.name === props.asset.mac ? null : props.asset.mac))
@@ -120,7 +121,7 @@ const kind = computed(() =>
         size="small"
         data-test="asset-private"
       >
-        Private hardware address
+        {{ randomized }}
       </v-chip>
       <v-chip
         v-if="asset.identity?.state === 'identified'"

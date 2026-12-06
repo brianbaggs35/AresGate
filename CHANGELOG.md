@@ -15,6 +15,13 @@ Every release's notes are here, newest first. The format follows
 
 ### Fixed
 
+- **A device that makes up its hardware address is no longer listed again and again.** Phones and
+  laptops on Wi-Fi use a made-up hardware address and now and then a new one, and each was listed as
+  a new device on the Assets page. Devices with a made-up hardware address and the same host name are
+  now one asset (names too common to say so, such as `iPhone`, don't count). It says it uses a
+  randomized hardware address and how many it has used, and its page lists every one of them with
+  when it was seen and the addresses it had. Any of them finds it in a search, what you say it is
+  applies to all of them, and the Devices page says so for its addresses too.
 - **The web app's build no longer warns about a deprecated Sass function.** The charts' stylesheet
   now loads the list functions the current way.
 - **The release workflow's security scan honours the ignore list, and its identity check compares

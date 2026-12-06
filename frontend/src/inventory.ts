@@ -273,3 +273,11 @@ export function identityConfidence(score: number): string {
   if (score < 76) return 'High'
   return 'Very high'
 }
+
+/**
+ * What the flag for a hardware address the device made up says. One that uses a new address now and
+ * then is one asset with all of them, and says how many it has used.
+ */
+export function randomizedLabel(used: number): string {
+  return used > 1 ? `Randomized hardware address · ${used} used` : 'Private hardware address'
+}

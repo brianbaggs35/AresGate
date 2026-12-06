@@ -60,6 +60,7 @@ export const asset = (overrides: Partial<Asset> = {}): Asset => ({
   suggested_kind: null,
   suggested_label: null,
   identity: null,
+  randomized: [],
   ...overrides,
 })
 

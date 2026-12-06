@@ -120,7 +120,7 @@ def next_wanted(db: Session, now: datetime, *, incidents: bool) -> Wanted | None
     due = [row for row in rows if _stale(row.state, row.checked_at, now)]
     if not due:
         return None
-    assets = {asset.key: asset for asset in inventory.load(db, now).assets}
+    assets = {key: asset for asset in inventory.load(db, now).assets for key in asset.keys}
     outside = [row for row in due if f"device-{row.id}" not in assets]
     involved: set[int] = set()
     if incidents and outside:

@@ -65,6 +65,37 @@ describe('AssetView', () => {
     expect(find('asset-identity-section').exists()).toBe(false)
   })
 
+  it('lists the hardware addresses a device has used, when it made up more than one', async () => {
+    const used = (mac: string, addresses: string[]) => ({
+      mac,
+      first_seen_at: '2026-10-01T10:00:00Z',
+      last_seen_at: '2026-11-01T11:58:00Z',
+      addresses,
+    })
+    const { find, findAll, text } = await open({
+      answer: detail({
+        asset: asset({
+          private_mac: true,
+          randomized: [used('06:aa:bb:cc:dd:ee', ['192.168.1.31']), used('02:aa:bb:cc:dd:ee', [])],
+        }),
+      }),
+    })
+
+    expect(text('asset-hardware-section')).toContain('listed as 2 devices')
+    expect(findAll('asset-hardware-mac').map((row) => row.text())).toEqual([
+      expect.stringContaining('06:aa:bb:cc:dd:ee'),
+      expect.stringContaining('02:aa:bb:cc:dd:ee'),
+    ])
+    expect(find('asset-hardware-addresses').text()).toBe('With 192.168.1.31')
+    expect(findAll('asset-hardware-addresses')).toHaveLength(1)
+  })
+
+  it('has no list of hardware addresses for a device that has used one', async () => {
+    const { find } = await open()
+
+    expect(find('asset-hardware-section').exists()).toBe(false)
+  })
+
   it('asks for the page of the asset the address names', async () => {
     const { fetchAsset } = await open()
 
