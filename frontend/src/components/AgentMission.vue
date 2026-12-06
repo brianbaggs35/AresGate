@@ -46,6 +46,13 @@ const asking = computed({
   },
 })
 
+/** What is said of the incidents that were marked along with a finding, if there were any. */
+function markedLine(count: number): string {
+  if (count === 0) return ''
+  const were = count === 1 ? 'incident was' : 'incidents were'
+  return ` ${count} ${were} marked not suspicious.`
+}
+
 async function clear(item: AttentionItem, decision: 'verified' | 'safe', withRelated: boolean) {
   busy.value = true
   problem.value = null
@@ -54,11 +61,7 @@ async function clear(item: AttentionItem, decision: 'verified' | 'safe', withRel
       reviewFinding(item.agent_id, item.title, decision, withRelated, token),
     )
     marking.value = null
-    const marked =
-      done.incidents > 0
-        ? ` ${done.incidents} ${done.incidents === 1 ? 'incident was' : 'incidents were'} marked not suspicious.`
-        : ''
-    emit('reviewed', `"${item.title}" is cleared as ${decision}.${marked}`)
+    emit('reviewed', `"${item.title}" is cleared as ${decision}.${markedLine(done.incidents)}`)
   } catch (error) {
     problem.value = errorMessage(error)
   } finally {
