@@ -302,6 +302,13 @@ OPNSENSE = IntegrationDef(
     ),
 )
 
+CAPTURE_THREATS_NOTE = (
+    "When a threat looks like a real attack and is still going on, AresGate asks ntopng to listen "
+    "to the address for about ten seconds, a few times at most, so that you can see what it sent. "
+    "The first bytes of each packet are kept with the incident, so they can include private data. "
+    "Nothing is sent to the AI. The ntopng user needs the right to download packet captures."
+)
+
 NTOPNG = IntegrationDef(
     key="ntopng",
     name="ntopng",
@@ -365,6 +372,17 @@ NTOPNG = IntegrationDef(
                     ),
                     action="Fetch interfaces",
                     multiple=True,
+                ),
+                FieldDef(
+                    key="capture_threats",
+                    label="Packets of threats",
+                    kind=FieldKind.CHOICE,
+                    default="no",
+                    choices=(
+                        Choice(value="no", label="Only when I ask for a capture"),
+                        Choice(value="yes", label="Also capture the packets of threats"),
+                    ),
+                    help=CAPTURE_THREATS_NOTE,
                 ),
             ),
         ),

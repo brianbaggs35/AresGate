@@ -199,6 +199,7 @@ def test_the_row_counts_say_what_each_table_holds(e2e: TestClient, session: Sess
         "host_traits": 0,
         "event_retention": 0,
         "events": 0,
+        "incident_captures": 0,
         "incident_chains": 0,
         "incident_families": 0,
         "incident_signals": 0,
@@ -253,6 +254,7 @@ def test_cleaning_replaces_everything_with_the_baseline(e2e: TestClient, session
         "fixture": "baseline",
         "tables_emptied": [
             "incident_signals",
+            "incident_captures",
             "alert_deliveries",
             "ai_triage",
             "ai_denied_proposals",

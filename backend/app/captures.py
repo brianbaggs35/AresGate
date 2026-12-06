@@ -7,9 +7,10 @@ user ntopng has given "download PCAP" (an administrator has it); a user without 
 with an ``error``. Read from ntopng's source (``scripts/lua/rest/v2/get/pcap/live_traffic.lua``),
 and not tried against a live ntopng.
 
-AresGate keeps nothing of it. The answer is read up to ``MAX_BYTES``, the packets in it are
-decoded to what a person reads (who sent it to whom, over what, how long, the flags of a TCP
-segment and the first bytes it carried), and the file is thrown away. Which packets those are is
+The answer is read up to ``MAX_BYTES``, the packets in it are decoded to what a person reads (who
+sent it to whom, over what, how long, the flags of a TCP segment and the first bytes it carried),
+and the file is thrown away. What a person asks for here is shown and not kept; only the capture
+of a threat (``app/incidents/packets.py``) is kept, with the incident. Which packets those are is
 only what ntopng saw, so a host behind a router is seen with the router's frames, and encrypted
 traffic is seen as it is: bytes."""
 

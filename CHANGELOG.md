@@ -21,6 +21,14 @@ Every release's notes are here, newest first. The format follows
   kind under what the kind is called, with how many there are and the worst one, and a box that
   picks the whole group, so one verdict or status change decides all of them. The list's answer now
   names the kind of each incident on the page.
+- **See what a threat actually sent.** ntopng can catch live packets. With the new *Packets of
+  threats* option on the ntopng connection (off by default), a threat that looks like a real attack
+  and is still going on gets about ten seconds of its address's packets, at most three times and
+  at least twenty minutes apart. The incident page shows them under *Packets caught while it was
+  going on*: who sent each to whom, over what, how big, the flags and the first bytes it carried.
+  What a packet carries can be private, so it is kept only with the incident, goes when the
+  incident does, and is never sent to an AI. The ntopng user needs the right to download packet
+  captures.
 
 ### Fixed
 

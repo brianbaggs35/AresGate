@@ -190,6 +190,38 @@ class AddressName(Base):
     looked_up_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
+class IncidentCapture(Base):
+    """A short look at the packets of an incident's address, taken by ntopng while the incident was
+    going on, so that what was sent can be seen after it has passed. What a packet carries can be
+    private, so it is only kept for an incident that looked like a real attack, a few seconds of
+    it, with the first bytes of what each packet carried, and it goes with the incident."""
+
+    __tablename__ = "incident_captures"
+    __table_args__ = (
+        Index("ix_incident_captures_incident_id_taken_at", "incident_id", "taken_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    incident_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("incidents.id", ondelete="CASCADE")
+    )
+    # The address whose packets ntopng was asked for.
+    host: Mapped[IPv4Address | IPv6Address] = mapped_column(INET)
+    taken_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    seconds: Mapped[int] = mapped_column(SmallInteger)
+    # How many packets ntopng sent that could be read, how many were skipped as not IP, and how
+    # many bytes the capture file was.
+    total: Mapped[int] = mapped_column(Integer)
+    skipped: Mapped[int] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(Integer)
+    # ntopng sent more than AresGate reads.
+    cut: Mapped[bool] = mapped_column(Boolean)
+    # How many packets of each protocol, the most first: ``[["TCP", 12], ...]``.
+    protocols: Mapped[list[Any]] = mapped_column(JSONB)
+    # The first of the packets, as ``captures.Packet`` says them.
+    packets: Mapped[list[Any]] = mapped_column(JSONB)
+
+
 class IncidentSignal(Base):
     """One event in an incident's timeline, as it was when it joined: copied, because incidents
     are kept after the events they came from have passed their retention period."""
