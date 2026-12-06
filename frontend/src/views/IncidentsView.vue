@@ -137,6 +137,8 @@ function clearFilters() {
 const data = ref<IncidentPage | null>(null)
 /** The incidents on screen: the first page, and any that were asked for after it. */
 const items = ref<Incident[]>([])
+/** What the kinds of the incidents loaded so far are called, by id. */
+const kindNames = ref<ReadonlyMap<number, string>>(new Map())
 const picking = useSelection(items)
 const loadError = ref<string | null>(null)
 /** Why the search could not be understood, while it can't. What was on screen stays, with a note. */
@@ -163,6 +165,7 @@ async function load(quiet = false, fresh = false) {
     if (mine !== latest) return
     data.value = page
     items.value = page.items
+    kindNames.value = new Map(page.families.map(({ id, label }) => [id, label]))
     answered.value = asked.q
     updatedAt.value = new Date()
     loadError.value = null
@@ -204,6 +207,10 @@ async function loadMore() {
     if (mine !== latest) return
     data.value = page
     items.value = [...items.value, ...page.items]
+    kindNames.value = new Map([
+      ...kindNames.value,
+      ...page.families.map(({ id, label }): [number, string] => [id, label]),
+    ])
     updatedAt.value = new Date()
     loadError.value = null
   } catch (error) {
@@ -602,7 +609,8 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
       <IncidentTable
         v-if="items.length && asTable"
         :incidents="items"
-        :grouped="layout.grouping === 'address'"
+        :grouping="layout.grouping"
+        :names="kindNames"
         :has="picking.has"
         :more="remaining"
         @select="(id, range) => picking.toggle(id, range)"

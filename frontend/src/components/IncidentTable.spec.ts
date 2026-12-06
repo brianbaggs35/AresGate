@@ -1,4 +1,5 @@
 import type { Incident } from '@/api/incidents'
+import type { IncidentGrouping } from '@/stores/incident-layout'
 import IncidentTable from '@/components/IncidentTable.vue'
 import { incident } from '@/test/incidents'
 import { mountWithPlugins } from '@/test/mount'
@@ -22,7 +23,13 @@ const rows = [
 ]
 
 async function open(
-  props: { incidents?: Incident[]; grouped?: boolean; picked?: number[]; more?: number } = {},
+  props: {
+    incidents?: Incident[]
+    grouping?: IncidentGrouping
+    names?: ReadonlyMap<number, string>
+    picked?: number[]
+    more?: number
+  } = {},
 ) {
   const picked = new Set(props.picked ?? [])
   const mounted = await mountWithPlugins(IncidentTable, {
@@ -30,7 +37,8 @@ async function open(
     signedIn: 'admin',
     props: {
       incidents: props.incidents ?? rows,
-      grouped: props.grouped ?? false,
+      grouping: props.grouping ?? 'none',
+      names: props.names ?? new Map<number, string>(),
       has: (id: number) => picked.has(id),
       more: props.more ?? 0,
     },
@@ -134,9 +142,46 @@ describe('IncidentTable', () => {
     })
   })
 
+  describe('grouped by kind', () => {
+    const kinds = [
+      incident({ id: 1, title: 'Scan from 1.1.1.1', subject: '1.1.1.1', family_id: 7 }),
+      incident({ id: 2, title: 'Other thing', subject: '2.2.2.2', family_id: 8 }),
+      incident({ id: 3, title: 'Scan from 3.3.3.3', subject: '3.3.3.3', family_id: 7 }),
+      incident({ id: 4, title: 'No kind yet', subject: '4.4.4.4', family_id: null }),
+    ]
+    const names = new Map([
+      [7, 'Scan from <address>'],
+      [8, 'Other thing'],
+    ])
+
+    it('gathers the incidents of one kind under what the kind is called', async () => {
+      const { wrapper, ids } = await open({ grouping: 'kind', incidents: kinds, names })
+
+      const group = wrapper.find('[data-test="incident-group"]')
+      expect(group.text()).toContain('Scan from <address>')
+      expect(wrapper.find('[data-test="group-count"]').text()).toBe('2 incidents, worst high')
+      expect(wrapper.findAll('[data-test="incident-group"]')).toHaveLength(1)
+      expect(ids()).toEqual([
+        'Scan from 1.1.1.1',
+        'Scan from 3.3.3.3',
+        'Other thing',
+        'No kind yet',
+      ])
+      expect(wrapper.find('[data-test="group-select"]').attributes('aria-label')).toBe(
+        'Select all 2 of kind Scan from <address>',
+      )
+    })
+
+    it('falls back to the title of the first when the kind has no name yet', async () => {
+      const { wrapper } = await open({ grouping: 'kind', incidents: kinds })
+
+      expect(wrapper.find('[data-test="incident-group"]').text()).toContain('Scan from 1.1.1.1')
+    })
+  })
+
   describe('grouped by address', () => {
     it('gathers the incidents about one address under it and leaves the others alone', async () => {
-      const { wrapper, ids } = await open({ grouped: true })
+      const { wrapper, ids } = await open({ grouping: 'address' })
 
       expect(ids()).toEqual(['Port scan', 'Probe', 'Brute force', 'Alert'])
       const group = wrapper.find('[data-test="incident-group"]')
@@ -147,7 +192,7 @@ describe('IncidentTable', () => {
     })
 
     it('folds a group away and opens it again', async () => {
-      const { wrapper, ids } = await open({ grouped: true })
+      const { wrapper, ids } = await open({ grouping: 'address' })
       const fold = () => wrapper.find('[data-test="group-fold"]')
 
       expect(fold().attributes('aria-expanded')).toBe('true')
@@ -162,7 +207,7 @@ describe('IncidentTable', () => {
     })
 
     it('ticks a whole group, or takes it off, by its own box', async () => {
-      const { wrapper } = await open({ grouped: true })
+      const { wrapper } = await open({ grouping: 'address' })
       const box = wrapper.find('[data-test="group-select"]')
 
       expect(box.attributes('aria-label')).toBe('Select all 2 about 10.0.0.1')
@@ -177,17 +222,17 @@ describe('IncidentTable', () => {
     })
 
     it('shows a group as half ticked when only some of it is, and as ticked when all is', async () => {
-      const some = await open({ grouped: true, picked: [1] })
+      const some = await open({ grouping: 'address', picked: [1] })
       const box = some.wrapper.find('[data-test="group-select"]').element as HTMLInputElement
       expect([box.checked, box.indeterminate]).toEqual([false, true])
 
-      const all = await open({ grouped: true, picked: [1, 3] })
+      const all = await open({ grouping: 'address', picked: [1, 3] })
       const whole = all.wrapper.find('[data-test="group-select"]').element as HTMLInputElement
       expect([whole.checked, whole.indeterminate]).toEqual([true, false])
     })
 
     it('keeps the groups together when it is sorted', async () => {
-      const { wrapper, ids } = await open({ grouped: true })
+      const { wrapper, ids } = await open({ grouping: 'address' })
 
       await wrapper.find('[data-test="sort-severity"]').trigger('click')
 
@@ -196,7 +241,7 @@ describe('IncidentTable', () => {
 
     it('names a group of a rule in words', async () => {
       const { wrapper } = await open({
-        grouped: true,
+        grouping: 'address',
         incidents: [
           incident({ id: 1, subject: 'rule:crowdsec:x' }),
           incident({ id: 2, subject: 'rule:crowdsec:x' }),
