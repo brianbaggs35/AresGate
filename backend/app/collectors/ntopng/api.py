@@ -14,6 +14,11 @@ from app.integrations.client import CallFailed
 PRODUCT = "ntopng"
 
 
+class ScriptFailed(CollectorFailed):
+    """ntopng's own script for a page failed. The login was accepted: it is a fault inside ntopng,
+    and one script failing says nothing of what its others will do."""
+
+
 async def interfaces(context: Context) -> list[int]:
     """The interfaces the connection reads, as ntopng's ``ifid`` parameter, lowest first. Where
     none is chosen, ntopng is asked which it has, and every one but the loopback is read."""
@@ -44,10 +49,11 @@ async def names(context: Context) -> dict[int, str]:
 async def read(context: Context, path: str, query: Mapping[str, str]) -> object:
     """Asks ntopng for something and returns the ``rsp`` of its answer. Raises
     ``CollectorFailed``, with a reason fit for the status page, if it refused or answered with
-    something else."""
+    something else; ``ScriptFailed``, which is one, when ntopng's own script failed."""
     reply = await probes.ntopng_get(context.client, context.target, path, query)
     if 300 <= reply.status < 400:
-        raise CollectorFailed(probes.ntopng_redirected(reply, path))
+        said = probes.ntopng_redirected(reply, path)
+        raise (ScriptFailed if probes.ntopng_script_failed(reply) else CollectorFailed)(said)
     if reply.status == HTTPStatus.BAD_REQUEST:
         raise CollectorFailed(await _refused(context, query.get("ifid", "")))
     if bad := probes.ntopng_problem(reply):
