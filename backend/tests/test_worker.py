@@ -199,6 +199,17 @@ class TestServing:
             assert callable(recorder)
             started.append(f"Fingerbank, enabled: {enabled}")
 
+        async def catch_packets(
+            new_session: Callable[[], Session],
+            settings: Settings,
+            recorder: object,
+            *,
+            enabled: bool,
+        ) -> None:
+            assert callable(new_session)
+            assert callable(recorder)
+            started.append(f"packets, enabled: {enabled}")
+
         async def look_up_cves(
             new_session: Callable[[], Session],
             settings: Settings,
@@ -222,6 +233,7 @@ class TestServing:
         monkeypatch.setattr(worker.baselines, "run", learn_baselines)
         monkeypatch.setattr(worker.fingerbank, "run", identify_devices)
         monkeypatch.setattr(worker.nvd, "run", look_up_cves)
+        monkeypatch.setattr(worker.packets, "run", catch_packets)
         monkeypatch.setattr(worker.incidents, "run", file_incidents)
         monkeypatch.setattr(worker.ai, "run", read_incidents)
         monkeypatch.setattr(worker.agents, "run", run_agents)
@@ -242,6 +254,7 @@ class TestServing:
             "collectors",
             "incidents, enabled: True",
             "listening",
+            "packets, enabled: True",
         ]
 
     def test_where_it_collects_nothing_it_listens_for_nothing(
@@ -266,6 +279,7 @@ class TestServing:
         monkeypatch.setattr(worker.wakeups, "listen", listen)
         for loop in (
             worker.fingerbank,
+            worker.packets,
             worker.nvd,
             worker.incidents,
             worker.baselines,
@@ -305,6 +319,7 @@ class TestServing:
         monkeypatch.setattr(worker.wakeups, "listen", listen)
         for loop in (
             worker.fingerbank,
+            worker.packets,
             worker.nvd,
             worker.incidents,
             worker.ai,
@@ -347,6 +362,7 @@ class TestServing:
         monkeypatch.setattr(worker, "build", failing)
         monkeypatch.setattr(worker.fingerbank, "run", waiting("Fingerbank"))
         monkeypatch.setattr(worker.nvd, "run", waiting("NVD"))
+        monkeypatch.setattr(worker.packets, "run", waiting("packets"))
         monkeypatch.setattr(worker.incidents, "run", waiting("incidents"))
         monkeypatch.setattr(worker.baselines, "run", waiting("baselines"))
         monkeypatch.setattr(worker.ai, "run", waiting("AI"))
@@ -369,6 +385,7 @@ class TestServing:
             "alerts",
             "baselines",
             "incidents",
+            "packets",
         ]
 
 
