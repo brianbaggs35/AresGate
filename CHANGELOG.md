@@ -4,6 +4,23 @@ Every release's notes are here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.2.2
+
+### Changed
+
+- **Dependencies are up to date.** The Python packages (including the Anthropic, OpenAI, FastAPI,
+  LangGraph and SQLAlchemy libraries), the web app's npm packages (Vue, Vuetify, Vitest and the
+  rest; TypeScript stays on 6.0.3) and the GitHub Actions the workflows use moved to their latest
+  releases.
+
+### Fixed
+
+- **The web app's build no longer warns about a deprecated Sass function.** The charts' stylesheet
+  now loads the list functions the current way.
+- **The release workflow's security scan honours the ignore list, and its identity check compares
+  the right values.** Both image scans read `.trivyignore.yaml`, and the check that the pushed image
+  is the one that was tested compares the image IDs the build and push steps report.
+
 ## 0.2.1
 
 ### Fixed
