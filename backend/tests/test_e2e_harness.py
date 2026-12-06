@@ -161,6 +161,7 @@ def test_the_row_counts_say_what_each_table_holds(e2e: TestClient, session: Sess
     e2e.post("/api/__test__/database/clean")
     expected = {
         "address_names": 0,
+        "agent_finding_reviews": 0,
         "agent_handoffs": 0,
         "agent_plan_steps": 0,
         "agent_proposals": 0,
@@ -284,6 +285,7 @@ def test_cleaning_replaces_everything_with_the_baseline(e2e: TestClient, session
             "ai_messages",
             "agent_settings",
             "agent_runs",
+            "agent_finding_reviews",
             "worker_beats",
             "verdict_rules",
             "users",

@@ -167,6 +167,15 @@ test.describe('agents', () => {
     await threats.goto()
     await expect(threats.hunted).toContainText('The threat hunter flagged 1 incident')
     await expect(threats.huntedItems).toHaveCount(1)
+
+    // Marking the finding safe, and the incident it names with it, clears it from Mission control.
+    await agents.goto()
+    await expect(agents.missionNeeds).toHaveCount(1, SEEN)
+    await page.getByTestId('mission-safe').click()
+    await page.getByTestId('mission-related').locator('input').check()
+    await page.getByTestId('confirm-accept').click()
+    await expect(agents.missionNeeds).toHaveCount(0, SEEN)
+    await expect(agents.mission).toHaveText('All quiet: nothing needs you', SEEN)
   })
 
   test('says nothing needed attention when there was nothing to look at', async ({

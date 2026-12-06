@@ -186,6 +186,8 @@ export interface AttentionItem {
   detail: string
   action: string
   status: 'new' | 'ongoing'
+  /** What the finding names: incidents, devices, integrations. */
+  cites: ChatCite[]
 }
 
 /** What the daily briefing agent said the last time it finished. */
@@ -451,6 +453,27 @@ export const approveStep = (id: number, csrfToken: string) =>
 
 export const dismissStep = (id: number, csrfToken: string) =>
   apiPost<PlanStep>(`${BASE}/plan-steps/${id}/dismiss`, undefined, csrfToken)
+
+/** How a finding in Mission control is cleared: the owner checked it, or it is harmless. */
+export type ReviewDecision = 'verified' | 'safe'
+
+export interface Reviewed {
+  decision: ReviewDecision
+  /** How many incidents were marked not suspicious, and how many verdicts that took. */
+  incidents: number
+  verdicts: number
+}
+
+/** Clears a finding from Mission control. With `related` on a safe one, the incidents it names
+ * are marked not suspicious too. */
+export const reviewFinding = (
+  agentId: number,
+  title: string,
+  decision: ReviewDecision,
+  related: boolean,
+  csrfToken: string,
+) =>
+  apiPost<Reviewed>(`${BASE}/${agentId}/findings/review`, { title, decision, related }, csrfToken)
 
 export const fetchRunTimeline = (id: number, run: number) =>
   apiGet<Moment[]>(`${BASE}/${id}/runs/${run}/timeline`)

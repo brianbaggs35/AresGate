@@ -1,16 +1,23 @@
 <script setup lang="ts">
-import { ChevronRight, Newspaper } from '@lucide/vue'
-import { computed } from 'vue'
+import { Check, ChevronRight, Newspaper, ShieldCheck } from '@lucide/vue'
+import { computed, ref } from 'vue'
 
-import type { Agent, AttentionItem, Briefing } from '@/api/agents'
+import { reviewFinding, type Agent, type AttentionItem, type Briefing } from '@/api/agents'
+import { errorMessage } from '@/api/client'
 import { agentIcon, fleetLine, severityOf } from '@/agents'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SeverityChip from '@/components/SeverityChip.vue'
 import { formatAgo } from '@/format'
+import { useSessionStore } from '@/stores/session'
 
 /**
  * The agents as one team, at the top of their page: whether anything needs the owner, the latest
  * daily briefing if an agent writes one, and the findings that matter most, each leading to the
  * agent run that raised it. It says "all quiet" when it is, which is the answer most days.
+ *
+ * Each finding can be cleared: verified (the owner checked it) or marked safe. A finding that
+ * names incidents offers, when it is marked safe, to mark those incidents not suspicious too.
+ * It tells whoever shows it what was done, so that they look again.
  */
 const props = defineProps<{
   agents: readonly Agent[]
@@ -19,8 +26,52 @@ const props = defineProps<{
   briefing: Briefing | null
 }>()
 
+const emit = defineEmits<{ reviewed: [text: string] }>()
+
+const session = useSessionStore()
 const line = computed(() => fleetLine(props.agents, props.total))
 const more = computed(() => props.total - props.attention.length)
+
+const busy = ref(false)
+const problem = ref<string | null>(null)
+// The finding being marked safe, while the owner chooses whether what it names is safe too.
+const marking = ref<AttentionItem | null>(null)
+const related = ref(false)
+
+const incidentsOf = (item: AttentionItem) => item.cites.filter((cite) => cite.kind === 'incident')
+const asking = computed({
+  get: () => marking.value !== null,
+  set: (open: boolean) => {
+    if (!open) marking.value = null
+  },
+})
+
+async function clear(item: AttentionItem, decision: 'verified' | 'safe', withRelated: boolean) {
+  busy.value = true
+  problem.value = null
+  try {
+    const done = await session.change((token) =>
+      reviewFinding(item.agent_id, item.title, decision, withRelated, token),
+    )
+    marking.value = null
+    const marked =
+      done.incidents > 0
+        ? ` ${done.incidents} ${done.incidents === 1 ? 'incident was' : 'incidents were'} marked not suspicious.`
+        : ''
+    emit('reviewed', `"${item.title}" is cleared as ${decision}.${marked}`)
+  } catch (error) {
+    problem.value = errorMessage(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+/** Marks a finding safe: at once, or after asking where it names incidents. */
+function markSafe(item: AttentionItem) {
+  if (incidentsOf(item).length === 0) return clear(item, 'safe', false)
+  related.value = false
+  marking.value = item
+}
 </script>
 
 <template>
@@ -55,8 +106,19 @@ const more = computed(() => props.total - props.attention.length)
       </p>
     </article>
 
+    <v-alert
+      v-if="problem"
+      type="error"
+      variant="tonal"
+      density="compact"
+      role="alert"
+      data-test="mission-problem"
+    >
+      {{ problem }}
+    </v-alert>
+
     <ul v-if="attention.length" class="needs" data-test="mission-needs">
-      <li v-for="(item, at) in attention" :key="at">
+      <li v-for="(item, at) in attention" :key="at" class="needs__item">
         <RouterLink
           :to="{ name: 'agent', params: { id: item.agent_id } }"
           class="need"
@@ -82,11 +144,61 @@ const more = computed(() => props.total - props.attention.length)
           <SeverityChip :severity="severityOf(item.severity)" />
           <v-icon :icon="ChevronRight" size="20" class="need__go" aria-hidden="true" />
         </RouterLink>
+        <div class="need__actions">
+          <v-btn
+            size="small"
+            variant="text"
+            :prepend-icon="Check"
+            :disabled="busy"
+            :aria-label="`Verified: I checked '${item.title}'`"
+            data-test="mission-verify"
+            @click="clear(item, 'verified', false)"
+          >
+            Verified
+          </v-btn>
+          <v-btn
+            size="small"
+            variant="text"
+            :prepend-icon="ShieldCheck"
+            :disabled="busy"
+            :aria-label="`Mark '${item.title}' safe`"
+            data-test="mission-safe"
+            @click="markSafe(item)"
+          >
+            Mark safe
+          </v-btn>
+        </div>
       </li>
     </ul>
     <p v-if="more > 0" class="text-body-small text-medium-emphasis" data-test="mission-more">
       And {{ more }} more in the agents' latest runs.
     </p>
+
+    <ConfirmDialog
+      v-model="asking"
+      title="Mark it safe?"
+      confirm-label="Mark safe"
+      :busy="busy"
+      @confirm="marking && clear(marking, 'safe', related)"
+    >
+      <p v-if="marking" data-test="mission-safe-about">
+        "{{ marking.title }}" goes away from Mission control, and stays away while the agent words
+        it the same.
+      </p>
+      <v-checkbox
+        v-if="marking"
+        v-model="related"
+        :label="`Also mark the ${incidentsOf(marking).length === 1 ? 'incident' : `${incidentsOf(marking).length} incidents`} it names as not suspicious`"
+        hide-details
+        density="comfortable"
+        data-test="mission-related"
+      />
+      <p v-if="marking" class="text-body-medium text-medium-emphasis mt-2">
+        That gives a "not suspicious" verdict to what each incident is about (an address, or an
+        alert), so what comes from it later is quiet too. You can take a verdict back on the
+        Verdicts page.
+      </p>
+    </ConfirmDialog>
   </section>
 </template>
 
@@ -119,6 +231,19 @@ const more = computed(() => props.total - props.attention.length)
     rgba(var(--v-theme-success), 0.12),
     rgba(var(--v-theme-surface), 1) 60%
   );
+}
+
+.needs__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.need__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
 }
 
 .mission__head {

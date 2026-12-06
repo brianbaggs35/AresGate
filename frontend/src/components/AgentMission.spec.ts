@@ -1,10 +1,14 @@
+import * as agentsApi from '@/api/agents'
+import { ApiError } from '@/api/client'
 import AgentMission from '@/components/AgentMission.vue'
 import { agent, attention, briefing } from '@/test/agents'
-import { mountWithPlugins } from '@/test/mount'
+import { flushPromises, mountWithPlugins } from '@/test/mount'
 
 async function show(props: Partial<InstanceType<typeof AgentMission>['$props']> = {}) {
   const mounted = await mountWithPlugins(AgentMission, {
     props: { agents: [agent()], attention: [], total: 0, briefing: null, ...props },
+    signedIn: 'admin',
+    withApp: true,
   })
   const find = (selector: string) => mounted.wrapper.find(`[data-test="${selector}"]`)
   return { ...mounted, find }
@@ -80,5 +84,155 @@ describe('AgentMission', () => {
     expect(find('briefing-text').text()).toContain('Nothing needs you today.')
     expect(find('briefing-link').text()).toBe('Morning briefing')
     expect(find('briefing-link').attributes('href')).toBe('/agents/4')
+  })
+
+  describe('clearing a finding', () => {
+    const incidents = [
+      { kind: 'incident', key: '4', label: 'Incident 4' },
+      { kind: 'incident', key: '5', label: 'Incident 5' },
+      { kind: 'device', key: '9', label: 'Cam' },
+    ]
+    const inDialog = (selector: string) => document.querySelector<HTMLElement>(selector)
+
+    function review(result: Partial<agentsApi.Reviewed> = {}) {
+      return vi
+        .spyOn(agentsApi, 'reviewFinding')
+        .mockResolvedValue({ decision: 'safe', incidents: 0, verdicts: 0, ...result })
+    }
+
+    it('verifies a finding and tells whoever shows it', async () => {
+      const call = review({ decision: 'verified' })
+      const { wrapper, find } = await show({ attention: [attention()], total: 1 })
+
+      await find('mission-verify').trigger('click')
+      await flushPromises()
+
+      expect(call).toHaveBeenCalledWith(
+        3,
+        'A scan got further than usual',
+        'verified',
+        false,
+        expect.any(String),
+      )
+      await vi.waitFor(() => {
+        expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toBeDefined()
+      })
+      expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toEqual([
+        ['"A scan got further than usual" is cleared as verified.'],
+      ])
+    })
+
+    it('marks a finding that names no incident safe at once', async () => {
+      const call = review()
+      const { wrapper, find } = await show({
+        attention: [attention({ cites: [incidents[2]!] })],
+        total: 1,
+      })
+
+      await find('mission-safe').trigger('click')
+      await flushPromises()
+
+      expect(call).toHaveBeenCalledWith(
+        3,
+        'A scan got further than usual',
+        'safe',
+        false,
+        expect.any(String),
+      )
+      expect(inDialog('[data-test="confirm-dialog"]')).toBeNull()
+      await vi.waitFor(() => {
+        expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toHaveLength(1)
+      })
+    })
+
+    it('asks first when the finding names incidents, and marks only it safe by default', async () => {
+      const call = review()
+      const { find } = await show({ attention: [attention({ cites: incidents })], total: 1 })
+
+      await find('mission-safe').trigger('click')
+      await flushPromises()
+
+      expect(inDialog('[data-test="confirm-dialog"]')).not.toBeNull()
+      expect(inDialog('[data-test="mission-safe-about"]')?.textContent).toContain(
+        'A scan got further than usual',
+      )
+      expect(inDialog('.v-checkbox')?.textContent).toContain('the 2 incidents it names')
+      expect(call).not.toHaveBeenCalled()
+      inDialog('[data-test="confirm-accept"]')?.click()
+      await flushPromises()
+
+      expect(call).toHaveBeenCalledWith(
+        3,
+        'A scan got further than usual',
+        'safe',
+        false,
+        expect.any(String),
+      )
+    })
+
+    it('marks what the finding names safe too when that is chosen, and says how many', async () => {
+      const call = review({ incidents: 2, verdicts: 2 })
+      const { wrapper, find } = await show({
+        attention: [attention({ cites: incidents })],
+        total: 1,
+      })
+
+      await find('mission-safe').trigger('click')
+      await flushPromises()
+      inDialog('[data-test="mission-related"] input')?.click()
+      await flushPromises()
+      inDialog('[data-test="confirm-accept"]')?.click()
+      await flushPromises()
+
+      expect(call).toHaveBeenCalledWith(
+        3,
+        'A scan got further than usual',
+        'safe',
+        true,
+        expect.any(String),
+      )
+      await vi.waitFor(() => {
+        expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toBeDefined()
+      })
+      expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toEqual([
+        [
+          '"A scan got further than usual" is cleared as safe. 2 incidents were marked not suspicious.',
+        ],
+      ])
+    })
+
+    it('says one incident in the singular', async () => {
+      review({ incidents: 1, verdicts: 1 })
+      const { wrapper, find } = await show({
+        attention: [attention({ cites: [incidents[0]!] })],
+        total: 1,
+      })
+
+      await find('mission-safe').trigger('click')
+      await flushPromises()
+      expect(inDialog('.v-checkbox')?.textContent).toContain('the incident it names')
+      inDialog('[data-test="confirm-accept"]')?.click()
+      await flushPromises()
+
+      await vi.waitFor(() => {
+        expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toBeDefined()
+      })
+      expect(wrapper.findComponent(AgentMission).emitted('reviewed')?.[0]?.[0]).toContain(
+        '1 incident was marked',
+      )
+    })
+
+    it('leaves the finding and says why when it could not be cleared', async () => {
+      vi.spyOn(agentsApi, 'reviewFinding').mockRejectedValue(
+        new ApiError(404, 'That finding is no longer reported.', 'not_found'),
+      )
+      const { wrapper, find } = await show({ attention: [attention()], total: 1 })
+
+      await find('mission-verify').trigger('click')
+      await flushPromises()
+
+      expect(find('mission-problem').text()).toContain('no longer reported')
+      expect(wrapper.findComponent(AgentMission).emitted('reviewed')).toBeUndefined()
+    })
   })
 })

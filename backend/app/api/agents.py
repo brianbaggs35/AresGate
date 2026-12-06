@@ -5,20 +5,28 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal, Self, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.agents import attention, catalog, graph, history, proposals, readiness, service
+from app.agents import attention, catalog, graph, history, proposals, readiness, reviews, service
 from app.agents import settings as agent_settings
 from app.ai import catalog as ai_catalog
 from app.ai import gateway, limits
 from app.api.ai_usage import LimitOut
 from app.api.deps import Db, SignedIn, record_audit, signed_in
 from app.audit import Action, Outcome
+from app.incidents import bulk, engine
 from app.integrations.registry import SettingsError
 from app.models import (
     MIN_INTERVAL_MINUTES,
@@ -255,6 +263,14 @@ class AgentDetail(AgentOut):
     suggestions: ProposalList
 
 
+class CiteOut(BaseModel):
+    """Something a finding names: an incident, a device or an integration."""
+
+    kind: str
+    key: str
+    label: str
+
+
 class AttentionOut(BaseModel):
     """One finding of an agent's last run that is worth the owner's time."""
 
@@ -268,6 +284,7 @@ class AttentionOut(BaseModel):
     detail: str
     action: str
     status: Literal["new", "ongoing"]
+    cites: list[CiteOut]
 
 
 class BriefingOut(BaseModel):
@@ -761,6 +778,75 @@ def apply_proposal(
     )
 
 
+class ReviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The finding's title, as Mission control showed it.
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    decision: Literal["verified", "safe"]
+    # Also say the incidents the finding cites are not suspicious. Only for a finding called safe.
+    related: bool = False
+
+    @model_validator(mode="after")
+    def _only_safe_has_related(self) -> Self:
+        if self.related and self.decision != "safe":
+            raise ValueError("Only a finding called safe can mark what it names as safe.")
+        return self
+
+
+class ReviewOut(BaseModel):
+    decision: Literal["verified", "safe"]
+    # How many incidents were marked not suspicious, and how many verdicts that took (one for each
+    # address), when ``related`` was asked for.
+    incidents: int
+    verdicts: int
+
+
+@router.post(
+    "/{agent_id}/findings/review",
+    responses={
+        404: {"description": "There is no such agent, or it no longer reports the finding."}
+    },
+)
+def review_finding(
+    agent_id: int,
+    body: ReviewIn,
+    auth: Annotated[SignedIn, Depends(signed_in)],
+    request: Request,
+    db: Db,
+) -> ReviewOut:
+    """Clears a finding from Mission control, as verified (the owner checked it) or safe (it is
+    harmless). With ``related`` on a safe one, the incidents it cites get a "not suspicious"
+    verdict too, one for each address they are about. The agent can still report the finding; it
+    is not listed again for as long as it words it the same."""
+    agent = db.get(Agent, agent_id)
+    found = reviews.reported(db, agent_id, body.title) if agent is not None else None
+    if agent is None or found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That finding is no longer reported.")
+    done = bulk.Done(incidents=0, signals=0, changed=0)
+    if body.related:
+        incidents = reviews.incidents_of(db, found)
+        engine.hold(db)
+        done = reviews.mark_safe(db, incidents, body.title)
+        engine.reapply(db)
+    reviews.record(db, agent_id, body.title, body.decision, utcnow())
+    record_audit(
+        db,
+        request,
+        Action.AGENT_FINDING_REVIEWED,
+        Outcome.SUCCESS,
+        user=auth.user,
+        detail={
+            "agent": agent_id,
+            "decision": body.decision,
+            "incidents": done.changed,
+            "verdicts": done.verdicts,
+        },
+    )
+    db.commit()
+    return ReviewOut(decision=body.decision, incidents=done.changed, verdicts=done.verdicts)
+
+
 @router.post("/proposals/{proposal_id}/dismiss")
 def dismiss_proposal(
     proposal_id: int,
@@ -847,6 +933,22 @@ def change_settings(
     return out
 
 
+def _attention_out(item: attention.Item) -> AttentionOut:
+    return AttentionOut(
+        agent_id=item.agent_id,
+        agent_name=item.agent_name,
+        icon=item.icon,
+        run_id=item.run_id,
+        finished_at=item.finished_at,
+        severity=item.severity,
+        title=item.title,
+        detail=item.detail,
+        action=item.action,
+        status=cast("Literal['new', 'ongoing']", item.status),
+        cites=[CiteOut(**cite) for cite in item.cites],
+    )
+
+
 @router.get("")
 def list_agents(db: Db) -> Overview:
     """Every agent, what each is doing, and what one can be made from."""
@@ -861,7 +963,7 @@ def list_agents(db: Db) -> Overview:
         usage=_usage(db, now),
         limits=[_limit_out(item) for item in agent_settings.status(db, now)],
         proposals=sum(waiting.values()),
-        attention=[AttentionOut(**vars(item)) for item in needing.items],
+        attention=[_attention_out(item) for item in needing.items],
         attention_total=needing.total,
         briefing=BriefingOut(**vars(needing.briefing)) if needing.briefing else None,
         activity=_activity(db),
