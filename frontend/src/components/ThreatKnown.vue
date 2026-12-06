@@ -50,12 +50,11 @@ const reportOpen = ref(false)
 const checking = ref(false)
 const problem = ref<string | null>(null)
 
-/** What to say when nothing is kept. Only internet addresses are looked up on their own, for the
- * incidents that name them: a domain or a web address is asked about only when someone searches. */
-const emptyDescription = computed(() =>
-  props.kind === 'ip'
-    ? `The first answer from a search, or from a lookup about an incident, shows up here for ${type.value.plural}.`
-    : `AresGate asks about ${type.value.about} only when you search for one, so nothing is kept until you do. Search above, and its answer shows up here.`,
+/** What to say when nothing is kept. Addresses, domains and web addresses are all looked up on their
+ * own, for the incidents whose alerts name them, so an empty list means none has been seen yet. */
+const emptyDescription = computed(
+  () =>
+    `The first answer from a search, or from a lookup about an incident, shows up here for ${type.value.plural}. AresGate asks about the ones that recent incidents name, so ${type.value.plural} that none of them has named yet are not here until you search for one.`,
 )
 
 const filtered = computed(() => text.value !== '' || judgement.value !== null)

@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.integrations import netguard, service
 from app.integrations.client import Call, CallFailed, Target
-from app.intel import budget, candidates, greynoise, otx, run, store, virustotal
+from app.intel import budget, greynoise, otx, run, store, virustotal
 from app.intel.answers import Reported, Throttled, Unknown
 from app.models import IntegrationConnection, IntelLookup, IntelSubject
 from app.models.base import utcnow
-from tests.test_intel_lookups import fresh_incident, new_session_for
+from tests.test_intel_lookups import fresh_incident, new_session_for, next_address
 
 NOW = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
 ADDRESS = ip_address("93.184.216.34")
@@ -138,8 +138,8 @@ def test_an_ipv6_address_is_never_chosen_for_a_service_that_takes_only_ipv4(
     v6 = "2606:4700:4700::1111"
     fresh_incident(session, v6)
 
-    assert candidates.next_address(session, greynoise.PROVIDER, utcnow()) == ip_address(v6)
-    assert candidates.next_address(session, greynoise.PROVIDER, utcnow(), ipv4_only=True) is None
+    assert next_address(session, greynoise.PROVIDER, utcnow()) == ip_address(v6)
+    assert next_address(session, greynoise.PROVIDER, utcnow(), ipv4_only=True) is None
 
 
 def test_an_ipv4_address_is_chosen_after_an_ipv6_one_for_a_service_that_takes_only_ipv4(
@@ -147,7 +147,7 @@ def test_an_ipv4_address_is_chosen_after_an_ipv6_one_for_a_service_that_takes_on
 ) -> None:
     fresh_incident(session, "2606:4700:4700::1111", str(ADDRESS))
 
-    chosen = candidates.next_address(session, greynoise.PROVIDER, utcnow(), ipv4_only=True)
+    chosen = next_address(session, greynoise.PROVIDER, utcnow(), ipv4_only=True)
 
     assert chosen == ADDRESS
 

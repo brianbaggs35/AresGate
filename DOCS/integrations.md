@@ -920,11 +920,17 @@ subject of another kind is refused with the reason (`POST /api/threat-intel/look
 optional `kind` of `ip`, `domain` or `url`), so an address typed under Domains is not answered as
 a domain.
 
-Only internet addresses are looked up in the background, for the incidents that name them, so the
-**IP addresses** tab fills by itself. The **Domains** and **Web addresses** tabs hold only what was
-searched for, and say so while they are empty. What is refused before it is sent (a private
-address, a name on your own network, a web address with a password) says that it isn't sent to a
-service, whichever service the search was for.
+The background lookups ask about internet addresses, domains and web addresses, for the recent
+incidents that name them, so all three tabs fill by themselves. An address is one an incident
+names. A domain is one a program read on the wire in an incident's alerts: the name a TLS client
+asked for, a name that was looked up, the host of a web request. A web address is a web request sent
+without encryption, asked about without its query (which is where a request carries what is
+private, such as a token) and without a fragment. Addresses come first, then domains, then web
+addresses, and a subject whose answer is still fresh is not asked about again (see
+[What is kept](#what-is-kept)). Each service is only asked about the kinds it answers about:
+VirusTotal all three, AlienVault OTX addresses and domains, GreyNoise addresses. What is refused
+before it is sent (a private address, a name on your own network, a web address with a password)
+is never sent to a service, whichever service the search was for.
 
 The **CVEs** tab lists what NVD says of the CVEs that incidents name, and the **Devices** tab what
 Fingerbank made of each device. Neither is searched by hand: both are asked in the background, one

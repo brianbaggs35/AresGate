@@ -467,8 +467,9 @@ TIER_CAUTION = (
     "Free and premium differ. The free public API allows 4 lookups a minute and 500 a day, and it "
     "must not be used in business workflows, commercial products or services. Premium's limits "
     "depend on your plan. Pick the level your key has: on free, AresGate spaces its lookups to "
-    "the limits. VirusTotal also shares each address it is asked about with its community, so "
-    "only addresses on the internet are sent."
+    "the limits. VirusTotal also shares each address, domain and web address it is asked about "
+    "with its community, so only those on the internet are sent. Domains and web addresses are "
+    "the ones that recent incidents' alerts name, and a web address is sent without its query."
 )
 
 VIRUSTOTAL = IntegrationDef(

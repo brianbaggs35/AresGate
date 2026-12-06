@@ -1,8 +1,10 @@
 """The loop that asks each threat-intelligence service (VirusTotal, AlienVault OTX, GreyNoise)
-about the internet addresses of recent incidents, one lookup at a time and within that service's
-limits. It runs in the worker, beside the collectors. It asks a service nothing until its
-connection has been tested and has worked, and nothing while the service's own limit holds. Each
-service is asked for what it has not answered yet, so an address is asked of each of them once.
+about the internet addresses, domains and web addresses of recent incidents, one lookup at a time
+and within that service's limits. It runs in the worker, beside the collectors. It asks a service
+nothing until its connection has been tested and has worked, and nothing while the service's own
+limit holds. Each
+service is asked for what it has not answered yet, so a subject is asked of each of them once, and
+again only when its kept answer is no longer fresh.
 """
 
 import asyncio
@@ -18,7 +20,7 @@ from app.integrations import netguard, registry, service
 from app.integrations.client import Recorder, Target
 from app.integrations.netguard import AddressPolicy
 from app.integrations.registry import ConnectionDef, IntegrationDef
-from app.intel import budget, candidates, connection, greynoise, otx, store, subjects, virustotal
+from app.intel import budget, candidates, connection, greynoise, otx, store, virustotal
 from app.intel.answers import Answer, Failed
 from app.intel.subjects import Subject
 from app.models import IntegrationConnection, utcnow
@@ -116,25 +118,30 @@ def _start(
         if budget.paused(db, feed.provider, now) is not None:
             db.commit()
             return None
-        address = candidates.next_address(db, feed.provider, now, ipv4_only=feed.ipv4_only)
-        if address is None:
+        subject = candidates.next_subject(
+            db, feed.provider, now, ipv4_only=feed.ipv4_only, kinds=feed.kinds
+        )
+        if subject is None:
             db.commit()
             return None
         try:
             target = service.load_target(db, settings, feed.definition, feed.connection, row)
+            address, name = subject.recorded()
             lookup_id = budget.reserve(
                 db,
                 feed.provider,
                 feed.level_of(row.options),
                 now,
                 background=True,
+                kind=subject.kind,
                 address=address,
+                subject=name,
             )
         except service.Incomplete, budget.Wait:
             db.commit()
             return None
         db.commit()
-        return target, subjects.of_address(address), lookup_id
+        return target, subject, lookup_id
 
 
 def _finish(
