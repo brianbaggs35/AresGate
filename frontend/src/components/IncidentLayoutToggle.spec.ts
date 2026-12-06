@@ -39,4 +39,21 @@ describe('IncidentLayoutToggle', () => {
     await group().trigger('click')
     expect(layout.grouping).toBe('none')
   })
+
+  it('offers grouping by kind too, one at a time with grouping by address', async () => {
+    const { wrapper, pinia } = await mountWithPlugins(IncidentLayoutToggle, { withApp: true })
+    const layout = useIncidentLayoutStore(pinia)
+    await wrapper.find('[data-test="layout-table"]').trigger('click')
+    const byKind = () => wrapper.find('[data-test="group-by-kind"]')
+    const byAddress = () => wrapper.find('[data-test="group-by-address"]')
+
+    await byAddress().trigger('click')
+    await byKind().trigger('click')
+    expect(layout.grouping).toBe('kind')
+    expect(byKind().attributes('aria-pressed')).toBe('true')
+    expect(byAddress().attributes('aria-pressed')).toBe('false')
+
+    await byKind().trigger('click')
+    expect(layout.grouping).toBe('none')
+  })
 })

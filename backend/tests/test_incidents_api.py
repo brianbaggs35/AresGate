@@ -107,6 +107,7 @@ class TestListing:
         assert response.json() == {
             "total": 0,
             "items": [],
+            "families": [],
             "terms": [],
             "facets": {
                 "severity": {"info": 0, "low": 0, "medium": 0, "high": 0, "critical": 0},
@@ -1035,6 +1036,20 @@ class TestLanes:
 
         assert len(listed(client, family=suspect.family_id)) == 2
         assert listed(client, family=4040) == []
+
+    def test_the_page_names_each_kind_on_it_once_so_a_list_can_be_grouped_by_kind(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        found = self.seed(session)
+
+        body = client.get(BASE).json()
+
+        by_id = {item["id"]: item["label"] for item in body["families"]}
+        assert len(body["families"]) == len(by_id)
+        suspect = found["ET SCAN suspect"]
+        assert suspect.family_id is not None
+        assert by_id[suspect.family_id] == "ET SCAN suspect from <address>"
+        assert {item["family_id"] for item in body["items"]} <= set(by_id)
 
     def test_a_lane_it_does_not_know_is_refused(self, client: TestClient, csrf_token: str) -> None:
         assert client.get(BASE, params={"lane": "other"}).status_code == 422

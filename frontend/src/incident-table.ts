@@ -1,4 +1,5 @@
 import type { Incident } from '@/api/incidents'
+import { isAboutRule } from '@/incidents'
 import { SEVERITIES, type Severity } from '@/severity'
 
 /** What the table of incidents can be sorted by. */
@@ -69,35 +70,73 @@ export function sortedBy(incidents: readonly Incident[], sort: Sort | null): Inc
     .map(({ incident }) => incident)
 }
 
-/** A run of the table: incidents about one address together under a heading, or one that stands
- * alone. */
+/** A run of the table: incidents together under a heading (all about one address, or all of one
+ * kind), or one that stands alone. `key` tells one group from another, and `title` is its
+ * heading. */
 export type Section =
   | { kind: 'alone'; incident: Incident }
-  | { kind: 'group'; subject: string; members: Incident[]; worst: Severity }
+  | { kind: 'group'; key: string; title: string; members: Incident[]; worst: Severity }
 
-/** The incidents with those about the same address gathered under it. An address with a single
- * incident is not a group, and a group sits where its first incident was, so the order of the
- * list, whichever way it was sorted, still holds. */
-export function groupedByAddress(incidents: readonly Incident[]): Section[] {
-  const by = new Map<string, Incident[]>()
+const worstOf = (members: readonly Incident[]) =>
+  members.reduce<Severity>(
+    (top, member) =>
+      SEVERITIES.indexOf(member.severity) > SEVERITIES.indexOf(top) ? member.severity : top,
+    'info',
+  )
+
+/** The incidents with those that share a key gathered under it, where the key is `by` (none for an
+ * incident that is in no group). One with nothing to share it with is not a group, and a group
+ * sits where its first incident was, so the order of the list, whichever way it was sorted, still
+ * holds. */
+function gathered(
+  incidents: readonly Incident[],
+  by: (incident: Incident) => string | null,
+  title: (key: string, first: Incident) => string,
+): Section[] {
+  const groups = new Map<string, Incident[]>()
   for (const incident of incidents) {
-    by.set(incident.subject, [...(by.get(incident.subject) ?? []), incident])
+    const key = by(incident)
+    if (key !== null) groups.set(key, [...(groups.get(key) ?? []), incident])
   }
   const done = new Set<string>()
   const sections: Section[] = []
   for (const incident of incidents) {
-    const members = by.get(incident.subject) as Incident[]
-    if (members.length === 1) {
+    const key = by(incident)
+    const members = key === null ? [] : (groups.get(key) as Incident[])
+    if (key === null || members.length === 1) {
       sections.push({ kind: 'alone', incident })
-    } else if (!done.has(incident.subject)) {
-      done.add(incident.subject)
-      const worst = members.reduce<Severity>(
-        (top, member) =>
-          SEVERITIES.indexOf(member.severity) > SEVERITIES.indexOf(top) ? member.severity : top,
-        'info',
-      )
-      sections.push({ kind: 'group', subject: incident.subject, members, worst })
+    } else if (!done.has(key)) {
+      done.add(key)
+      sections.push({
+        kind: 'group',
+        key,
+        title: title(key, incident),
+        members,
+        worst: worstOf(members),
+      })
     }
   }
   return sections
+}
+
+/** The incidents with those about the same address gathered under it. */
+export function groupedByAddress(incidents: readonly Incident[]): Section[] {
+  return gathered(
+    incidents,
+    (incident) => `address:${incident.subject}`,
+    (_key, first) => (isAboutRule(first.subject) ? 'A rule with no address' : first.subject),
+  )
+}
+
+/** The incidents with those of the same kind (hundreds of scanners saying the same thing) gathered
+ * under what the kind is called. One that has no kind yet stands alone. */
+export function groupedByKind(
+  incidents: readonly Incident[],
+  names: ReadonlyMap<number, string>,
+): Section[] {
+  return gathered(
+    incidents,
+    (incident) => (incident.family_id === null ? null : `kind:${incident.family_id}`),
+    (_key, first) => names.get(first.family_id as number) ?? first.title,
+  )
 }

@@ -539,6 +539,7 @@ export function page(items: Incident[] = [incident()], changes: Partial<Incident
     facets: { severity, sources: [...sources.values()].sort((a, b) => b.count - a.count) },
     counts,
     quieted: 0,
+    families: [{ id: 7, label: 'ET SCAN Potential SSH Scan' }],
     ...changes,
   } satisfies IncidentPage
 }

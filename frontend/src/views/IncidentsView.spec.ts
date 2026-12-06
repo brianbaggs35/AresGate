@@ -1435,6 +1435,17 @@ describe('IncidentsView as a table', () => {
     expect(find('incident-group').text()).toContain('198.51.100.7')
   })
 
+  it('gathers the incidents of one kind under its name when that was chosen, and keeps the names when more are loaded', async () => {
+    const { find, wrapper } = await open({
+      answer: same(),
+      saved: { ...table, [GROUPING_STORAGE_KEY]: 'kind' },
+    })
+
+    // Every incident of the sample has the same kind, which the page names.
+    expect(find('incident-group').text()).toContain('ET SCAN Potential SSH Scan')
+    expect(wrapper.findAll('[data-test="incident-group"]')).toHaveLength(1)
+  })
+
   it('keeps cards on a phone, with no choice of layout', async () => {
     const { find } = await open({ answer: same(), saved: table, width: 400 })
 

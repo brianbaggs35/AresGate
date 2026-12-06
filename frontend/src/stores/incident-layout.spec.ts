@@ -36,6 +36,12 @@ describe('incident layout store', () => {
     expect(store.grouping).toBe('none')
   })
 
+  it('knows grouping by kind, and keeps the choice', () => {
+    localStorage.setItem(GROUPING_STORAGE_KEY, 'kind')
+
+    expect(useIncidentLayoutStore().grouping).toBe('kind')
+  })
+
   it('saves new choices', () => {
     const store = useIncidentLayoutStore()
 

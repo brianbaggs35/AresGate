@@ -758,9 +758,17 @@ export interface Facets {
   sources: SourceCount[]
 }
 
+/** What a kind of incident is called. */
+export interface FamilyName {
+  id: number
+  label: string
+}
+
 export interface IncidentPage {
   total: number
   items: Incident[]
+  /** What the kinds of the incidents on this page are called, each once. */
+  families: FamilyName[]
   /** The search in words, as it was understood: one for each term. */
   terms: SearchTerm[]
   facets: Facets

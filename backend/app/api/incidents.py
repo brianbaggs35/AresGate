@@ -641,9 +641,18 @@ class FacetsOut(BaseModel):
     sources: list[SourceCount]
 
 
+class FamilyName(BaseModel):
+    """What a kind of incident is called, for the incidents of a page that are one."""
+
+    id: int
+    label: str
+
+
 class IncidentPage(BaseModel):
     total: int
     items: list[IncidentOut]
+    # What the kinds of the incidents on this page are called, each once.
+    families: list[FamilyName]
     terms: list[TermOut]
     facets: FacetsOut
     # How many incidents there are in each status, whatever the search was for except which
@@ -1408,8 +1417,15 @@ def list_incidents(
     hunted = flags.of_incidents(db, [incident.id for incident in page.incidents])
     touching = weighing.touches(db, page.incidents)
     clearing_by_ai = clearing.of(db, page.incidents)
+    kinds = {incident.family_id for incident in page.incidents if incident.family_id is not None}
+    named = (
+        list(db.scalars(select(IncidentFamily).where(IncidentFamily.id.in_(kinds))))
+        if kinds
+        else []
+    )
     return IncidentPage(
         total=page.total,
+        families=[FamilyName(id=found.id, label=found.label) for found in named],
         items=[
             _incident(
                 incident,

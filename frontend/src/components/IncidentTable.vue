@@ -12,12 +12,14 @@ import { formatAgo, formatCount, formatDateTime } from '@/format'
 import {
   COLUMNS,
   groupedByAddress,
+  groupedByKind,
   nextSort,
   sortedBy,
   type Section,
   type Sort,
 } from '@/incident-table'
 import { isAboutRule } from '@/incidents'
+import type { IncidentGrouping } from '@/stores/incident-layout'
 import { SEVERITY } from '@/severity'
 
 /**
@@ -28,8 +30,10 @@ import { SEVERITY } from '@/severity'
  */
 const props = defineProps<{
   incidents: readonly Incident[]
-  /** Whether the incidents about one address are gathered under it. */
-  grouped: boolean
+  /** Whether the incidents about one address, or of one kind, are gathered under a heading. */
+  grouping: IncidentGrouping
+  /** What the kinds are called, by id, for the headings of the groups of one kind. */
+  names: ReadonlyMap<number, string>
   /** Whether an incident is picked. */
   has: (id: number) => boolean
   /** How many more there are than are loaded, which sorting can't reach. */
@@ -43,15 +47,15 @@ const emit = defineEmits<{
 }>()
 
 const sort = ref<Sort | null>(null)
-/** The addresses whose groups are folded away. */
+/** The groups that are folded away, by key. */
 const folded = ref<ReadonlySet<string>>(new Set())
 
 const ordered = computed(() => sortedBy(props.incidents, sort.value))
-const sections = computed<Section[]>(() =>
-  props.grouped
-    ? groupedByAddress(ordered.value)
-    : ordered.value.map((incident) => ({ kind: 'alone', incident })),
-)
+const sections = computed<Section[]>(() => {
+  if (props.grouping === 'address') return groupedByAddress(ordered.value)
+  if (props.grouping === 'kind') return groupedByKind(ordered.value, props.names)
+  return ordered.value.map((incident) => ({ kind: 'alone', incident }))
+})
 
 /** What the table says of itself under it, so a sort that leaves some out is not a surprise. */
 const caption = computed(() => {
@@ -73,10 +77,10 @@ function ariaSort(key: Sort['key']): 'ascending' | 'descending' | 'none' {
   return sort.value.direction === 'asc' ? 'ascending' : 'descending'
 }
 
-function fold(subject: string) {
+function fold(key: string) {
   const next = new Set(folded.value)
-  if (next.has(subject)) next.delete(subject)
-  else next.add(subject)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
   folded.value = next
 }
 
@@ -125,7 +129,7 @@ function pickedIn(members: readonly Incident[]) {
         <tbody>
           <template
             v-for="section in sections"
-            :key="section.kind === 'group' ? `group:${section.subject}` : section.incident.id"
+            :key="section.kind === 'group' ? `group:${section.key}` : section.incident.id"
           >
             <template v-if="section.kind === 'group'">
               <tr class="incident-table__group" data-test="incident-group">
@@ -138,7 +142,7 @@ function pickedIn(members: readonly Incident[]) {
                       pickedIn(section.members) > 0 &&
                       pickedIn(section.members) < section.members.length
                     "
-                    :aria-label="`Select all ${section.members.length} about ${about(section.subject)}`"
+                    :aria-label="`Select all ${section.members.length} ${grouping === 'kind' ? 'of kind' : 'about'} ${section.title}`"
                     data-test="group-select"
                     @change="
                       emit(
@@ -153,16 +157,16 @@ function pickedIn(members: readonly Incident[]) {
                   <button
                     type="button"
                     class="incident-table__fold text-title-small"
-                    :aria-expanded="!folded.has(section.subject)"
+                    :aria-expanded="!folded.has(section.key)"
                     data-test="group-fold"
-                    @click="fold(section.subject)"
+                    @click="fold(section.key)"
                   >
                     <v-icon
-                      :icon="folded.has(section.subject) ? ChevronRight : ChevronDown"
+                      :icon="folded.has(section.key) ? ChevronRight : ChevronDown"
                       size="18"
                       aria-hidden="true"
                     />
-                    <span class="incident-table__subject">{{ about(section.subject) }}</span>
+                    <span class="incident-table__subject">{{ section.title }}</span>
                     <span class="text-medium-emphasis" data-test="group-count">
                       {{ formatCount(section.members.length) }} incidents, worst
                       {{ SEVERITY[section.worst].label.toLowerCase() }}
@@ -171,7 +175,7 @@ function pickedIn(members: readonly Incident[]) {
                 </td>
               </tr>
             </template>
-            <template v-if="section.kind === 'group' ? !folded.has(section.subject) : true">
+            <template v-if="section.kind === 'group' ? !folded.has(section.key) : true">
               <tr
                 v-for="incident in section.kind === 'group' ? section.members : [section.incident]"
                 :key="incident.id"

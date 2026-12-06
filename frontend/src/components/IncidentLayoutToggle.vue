@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Layers, LayoutList, Table2 } from '@lucide/vue'
+import { Layers, LayoutList, Shapes, Table2 } from '@lucide/vue'
 
 import { useIncidentLayoutStore, type IncidentLayout } from '@/stores/incident-layout'
 
 /**
  * The choice between the incidents as cards and as a table that can be sorted, and for the table,
- * whether the incidents about one address are gathered under it. Both are remembered in this
- * browser.
+ * whether the incidents about one address, or of one kind, are gathered under a heading. Both are
+ * remembered in this browser.
  */
 const layout = useIncidentLayoutStore()
 </script>
@@ -52,6 +52,18 @@ const layout = useIncidentLayoutStore()
       @click="layout.setGrouping(layout.grouping === 'address' ? 'none' : 'address')"
     >
       Group by address
+    </v-btn>
+    <v-btn
+      v-if="layout.layout === 'table'"
+      variant="outlined"
+      density="comfortable"
+      :prepend-icon="Shapes"
+      :color="layout.grouping === 'kind' ? 'primary' : undefined"
+      :aria-pressed="layout.grouping === 'kind'"
+      data-test="group-by-kind"
+      @click="layout.setGrouping(layout.grouping === 'kind' ? 'none' : 'kind')"
+    >
+      Group by kind
     </v-btn>
   </div>
 </template>

@@ -13,6 +13,15 @@ Every release's notes are here, newest first. The format follows
   rest; TypeScript stays on 6.0.3) and the GitHub Actions the workflows use moved to their latest
   releases.
 
+### Added
+
+- **Group the Incidents table by kind.** Coming back after a few days to hundreds of incidents,
+  most are the same thing from different addresses (hundreds of scanners saying the same words).
+  Beside *Group by address*, the table now has *Group by kind*, which gathers the incidents of one
+  kind under what the kind is called, with how many there are and the worst one, and a box that
+  picks the whole group, so one verdict or status change decides all of them. The list's answer now
+  names the kind of each incident on the page.
+
 ### Fixed
 
 - **A device that makes up its hardware address is no longer listed again and again.** Phones and

@@ -1,4 +1,4 @@
-import { COLUMNS, groupedByAddress, nextSort, sortedBy } from '@/incident-table'
+import { COLUMNS, groupedByAddress, groupedByKind, nextSort, sortedBy } from '@/incident-table'
 import { incident } from '@/test/incidents'
 
 const MINUTE = 60_000
@@ -110,7 +110,7 @@ describe('gathering incidents by address', () => {
 
     expect(sections.map((section) => section.kind)).toEqual(['group', 'alone'])
     const [group, alone] = sections
-    expect(group).toMatchObject({ subject: 'a', worst: 'critical' })
+    expect(group).toMatchObject({ key: 'address:a', title: 'a', worst: 'critical' })
     expect(group?.kind === 'group' && group.members.map(({ id }) => id)).toEqual([1, 3, 4])
     expect(alone?.kind === 'alone' && alone.incident.id).toBe(2)
   })
@@ -129,5 +129,48 @@ describe('gathering incidents by address', () => {
     ])
 
     expect(group).toMatchObject({ kind: 'group', worst: 'info' })
+  })
+})
+
+describe('gathering incidents by kind', () => {
+  const names = new Map([[7, 'Scan from <address>']])
+
+  it('puts the incidents of one kind under its name, where the first of them was', () => {
+    const sections = groupedByKind(
+      [
+        incident({ id: 1, family_id: 7, severity: 'low' }),
+        incident({ id: 2, family_id: 8 }),
+        incident({ id: 3, family_id: 7, severity: 'high' }),
+      ],
+      names,
+    )
+
+    expect(sections.map((section) => section.kind)).toEqual(['group', 'alone'])
+    expect(sections[0]).toMatchObject({
+      key: 'kind:7',
+      title: 'Scan from <address>',
+      worst: 'high',
+    })
+  })
+
+  it('leaves an incident with no kind alone, even when others have none either', () => {
+    const sections = groupedByKind(
+      [incident({ id: 1, family_id: null }), incident({ id: 2, family_id: null })],
+      names,
+    )
+
+    expect(sections.map((section) => section.kind)).toEqual(['alone', 'alone'])
+  })
+
+  it('is called by the first incident title when the kind has no name yet', () => {
+    const [group] = groupedByKind(
+      [
+        incident({ id: 1, family_id: 9, title: 'First' }),
+        incident({ id: 2, family_id: 9, title: 'Second' }),
+      ],
+      new Map(),
+    )
+
+    expect(group).toMatchObject({ title: 'First' })
   })
 })
