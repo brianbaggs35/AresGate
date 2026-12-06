@@ -108,6 +108,17 @@ class IdentityOut(BaseModel):
     checked_at: AwareDatetime
 
 
+class RandomizedOut(BaseModel):
+    """A made-up hardware address a device has used, for a device that uses a new one now and then
+    and was listed under each."""
+
+    mac: str
+    first_seen_at: AwareDatetime
+    last_seen_at: AwareDatetime
+    # The addresses it had with it, the latest first.
+    addresses: list[str]
+
+
 class AssetOut(BaseModel):
     # What a page links to: device-12 or host-3.
     key: str
@@ -138,6 +149,9 @@ class AssetOut(BaseModel):
     suggested_label: str | None
     # What the fingerprinting service says it is, once it has been asked.
     identity: IdentityOut | None
+    # Every made-up hardware address the device has used, the newest first, when it has used more
+    # than one: they are one asset because they have the same host name.
+    randomized: list[RandomizedOut]
 
 
 class SupplierOut(BaseModel):
@@ -226,6 +240,15 @@ def asset_out(asset: Asset) -> AssetOut:
         suggested_kind=asset.suggested,
         suggested_label=profiles.BY_KEY[asset.suggested].label if asset.suggested else None,
         identity=identity_out(asset.identity),
+        randomized=[
+            RandomizedOut(
+                mac=item.mac,
+                first_seen_at=item.first_seen_at,
+                last_seen_at=item.last_seen_at,
+                addresses=[str(address) for address in item.addresses],
+            )
+            for item in asset.randomized
+        ],
     )
 
 
@@ -673,7 +696,7 @@ class ProfileIn(BaseModel):
 
 def _listed(db: Db, key: str) -> Asset:
     """The asset with that key, or a 404: an asset on the Internet side is not on the list."""
-    found = next((item for item in inventory.load(db, utcnow()).assets if item.key == key), None)
+    found = next((item for item in inventory.load(db, utcnow()).assets if key in item.keys), None)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no asset with that key.")
     return found
@@ -689,8 +712,13 @@ def classify_asset(
 ) -> ProfileOut:
     """Says what an asset is and what it is for. It is the owner's word and replaces what was
     said before."""
-    _listed(db, key)
-    kept = profiles.save(db, key, body.kind, body.purpose, utcnow(), body.importance)
+    # What is said of a device that made up several hardware addresses is kept for each of them,
+    # as the threats weigh the addresses by the device they were seen with.
+    asset = _listed(db, key)
+    now = utcnow()
+    kept = profiles.save(db, asset.key, body.kind, body.purpose, now, body.importance)
+    for each in asset.keys[1:]:
+        profiles.save(db, each, body.kind, body.purpose, now, body.importance)
     weighing.refresh(db)
     record_audit(
         db,
@@ -713,7 +741,9 @@ def unclassify_asset(
     key: AssetKey, auth: Annotated[SignedIn, Depends(signed_in)], request: Request, db: Db
 ) -> Response:
     """Takes back what was said of an asset."""
-    if not profiles.clear(db, key):
+    asset = next((item for item in inventory.load(db, utcnow()).assets if key in item.keys), None)
+    cleared = [profiles.clear(db, each) for each in (asset.keys if asset else (key,))]
+    if not any(cleared):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nothing was said of that asset.")
     weighing.refresh(db)
     record_audit(

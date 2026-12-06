@@ -34,6 +34,8 @@ export const deviceAsset = (overrides: Partial<DeviceAsset> = {}): DeviceAsset =
   name: 'Laptop',
   vendor: 'Example Devices Inc.',
   mac: '00:11:22:0a:0b:0c',
+  private_mac: false,
+  randomized: 0,
   status: 'online',
   own: false,
   profile: null,

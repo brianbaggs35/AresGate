@@ -12,6 +12,7 @@ import {
   eventsNoteOf,
   filtersOf,
   identityConfidence,
+  randomizedLabel,
   identitySteps,
   queryOf,
   routeQuery,
@@ -325,5 +326,13 @@ describe('what Fingerbank says a device is', () => {
       'Very high',
       'Very high',
     ])
+  })
+})
+
+describe('randomizedLabel', () => {
+  it('says a private address for a device that has used one, and counts the ones of a device that has used several', () => {
+    expect(randomizedLabel(0)).toBe('Private hardware address')
+    expect(randomizedLabel(1)).toBe('Private hardware address')
+    expect(randomizedLabel(3)).toBe('Randomized hardware address · 3 used')
   })
 })

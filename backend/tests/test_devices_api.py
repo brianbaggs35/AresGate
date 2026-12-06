@@ -173,6 +173,50 @@ class TestTheList:
             "device-",
         )
         assert found[SERVER]["asset"] is None
+        assert (laptop["private_mac"], laptop["randomized"]) == (False, 0)
+
+    def test_an_address_of_a_device_that_made_up_hardware_addresses_says_how_many(
+        self, client: TestClient, csrf_token: str, session: Session, settings: Settings
+    ) -> None:
+        factories.assets(
+            session,
+            utcnow(),
+            [
+                AssetSpec(
+                    hostname="phone",
+                    mac="02:aa:bb:cc:dd:ee",
+                    addresses=("192.168.1.30",),
+                    listed=(Listed("opnsense", "arp", 600),),
+                ),
+                AssetSpec(
+                    hostname="phone",
+                    mac="06:aa:bb:cc:dd:ee",
+                    addresses=("192.168.1.31",),
+                    listed=(Listed("opnsense", "arp", 1),),
+                ),
+            ],
+            [],
+        )
+        factories.events(
+            session,
+            settings,
+            utcnow(),
+            [
+                EventSpec(src_address="192.168.1.30", dst_address=SERVER, dst_port=443),
+                EventSpec(src_address="192.168.1.31", dst_address=SERVER, dst_port=443),
+            ],
+        )
+        session.commit()
+
+        found = {
+            item["address"]: item["asset"] for item in get(client, "scope=yours").json()["items"]
+        }
+
+        assert found["192.168.1.30"] == found["192.168.1.31"]
+        assert (found["192.168.1.30"]["private_mac"], found["192.168.1.30"]["randomized"]) == (
+            True,
+            2,
+        )
 
     def test_it_lists_the_ports_and_protocols_of_the_connections(
         self, client: TestClient, csrf_token: str, session: Session, settings: Settings

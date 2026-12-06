@@ -74,6 +74,8 @@ def _text(asset: Asset) -> str:
             parts.append(asset.profile.importance)
     if asset.mac:
         parts += [asset.mac, asset.mac.replace(":", "")]
+    for used in asset.randomized:
+        parts += [used.mac, used.mac.replace(":", ""), *map(str, used.addresses)]
     parts += [name_of(item.source) for item in asset.listings]
     return " ".join(parts).lower()
 

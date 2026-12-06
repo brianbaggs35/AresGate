@@ -26,6 +26,9 @@ export interface DeviceAsset {
   name: string
   vendor: string | null
   mac: string | null
+  /** The hardware address was made up by the device, and how many it has used in all. */
+  private_mac: boolean
+  randomized: number
   status: 'online' | 'recent' | 'away'
   /** One of the firewall's own addresses. */
   own: boolean

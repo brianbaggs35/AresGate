@@ -98,6 +98,26 @@ describe('AssetCard', () => {
     })
   })
 
+  describe('a hardware address the device made up', () => {
+    const used = (mac: string) => ({
+      mac,
+      first_seen_at: '2026-10-01T10:00:00Z',
+      last_seen_at: '2026-11-01T11:58:00Z',
+      addresses: ['192.168.1.30'],
+    })
+
+    it('counts the ones a device has used when it uses a new one now and then', async () => {
+      const { text } = await open(
+        asset({
+          private_mac: true,
+          randomized: [used('06:aa:bb:cc:dd:ee'), used('02:aa:bb:cc:dd:ee')],
+        }),
+      )
+
+      expect(text('asset-private')).toBe('Randomized hardware address · 2 used')
+    })
+  })
+
   describe('what Fingerbank says it is', () => {
     it('shows its name as a flag when Fingerbank placed it', async () => {
       const { text } = await open(asset({ identity: identity() }))

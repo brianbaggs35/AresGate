@@ -199,7 +199,7 @@ def load(db: Session, key: str, now: datetime) -> Detail | None:
     """The page of one asset as of ``now``, or none when no asset on the list has that key: it is
     not one, or it is on the Internet side and so left out of the list."""
     found = inventory.load(db, now)
-    asset = next((item for item in found.assets if item.key == key), None)
+    asset = next((item for item in found.assets if key in item.keys), None)
     if asset is None:
         return None
     addresses = list(asset.addresses)
@@ -219,32 +219,37 @@ def load(db: Session, key: str, now: datetime) -> Detail | None:
     )
 
 
-def _device(key: str) -> int | None:
-    """The id of the device a page is for, or none for a machine with no hardware address."""
-    kind, _, number = key.partition("-")
-    return int(number) if kind == "device" else None
+def _devices(asset: Asset) -> list[int]:
+    """The ids of the devices an asset is: none for a machine with no hardware address, and several
+    for one that made up more than one."""
+    return [
+        int(number)
+        for key in asset.keys
+        for kind, _, number in [key.partition("-")]
+        if kind == "device"
+    ]
 
 
 def _addresses(db: Session, asset: Asset) -> tuple[AddressSeen, ...]:
     """Each address the asset has had, with when it was first and last seen. A device's come from
     its own rows; one a machine merged into it has only the asset's times."""
-    rows: dict[Address, DeviceAddress] = {}
-    device = _device(asset.key)
-    if device is not None:
-        rows = {
-            row.address: row
-            for row in db.scalars(select(DeviceAddress).where(DeviceAddress.device_id == device))
-        }
+    spans: dict[Address, tuple[datetime, datetime]] = {}
+    devices = _devices(asset)
+    if devices:
+        # Where several devices had an address, it is the span from the first to the last.
+        for row in db.scalars(select(DeviceAddress).where(DeviceAddress.device_id.in_(devices))):
+            first, last = spans.get(row.address, (row.first_seen_at, row.last_seen_at))
+            spans[row.address] = (min(first, row.first_seen_at), max(last, row.last_seen_at))
     current = set(asset.addresses[: asset.current])
     found: list[AddressSeen] = []
     for address in asset.addresses:
-        row = rows.get(address)
+        first_seen_at, last_seen_at = spans.get(address, (asset.first_seen_at, asset.last_seen_at))
         found.append(
             AddressSeen(
                 address=address,
                 current=address in current,
-                first_seen_at=row.first_seen_at if row is not None else asset.first_seen_at,
-                last_seen_at=row.last_seen_at if row is not None else asset.last_seen_at,
+                first_seen_at=first_seen_at,
+                last_seen_at=last_seen_at,
             )
         )
     return tuple(found)

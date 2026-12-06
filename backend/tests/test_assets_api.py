@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import Action
 from app.models import (
+    AssetProfile,
     AuditEvent,
     Device,
     DeviceIdentity,
@@ -477,3 +478,107 @@ def test_what_fingerbank_says_a_device_is_listed_with_it(
     }
     assert items["phone"]["identity"]["state"] == "unknown"
     assert items["phone"]["identity"]["reason"] == "asset"
+
+
+PHONE_AGAIN = "06:aa:bb:cc:dd:ee"
+
+
+def two_phones(session: Session) -> None:
+    """One phone that made up a new hardware address, so it was listed twice."""
+    factories.assets(
+        session,
+        utcnow(),
+        [
+            AssetSpec(
+                hostname="phone",
+                mac=PHONE,
+                addresses=("192.168.1.30",),
+                listed=(Listed("opnsense", "arp", 600),),
+            ),
+            AssetSpec(
+                hostname="phone",
+                mac=PHONE_AGAIN,
+                addresses=("192.168.1.31",),
+                listed=(Listed("opnsense", "arp", 1),),
+            ),
+        ],
+        [],
+    )
+    session.commit()
+
+
+class TestADeviceThatMakesUpItsHardwareAddress:
+    def test_it_is_listed_once_with_every_hardware_address_it_has_used(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        two_phones(session)
+
+        body = get(client).json()
+
+        assert body["total"] == 1
+        (item,) = body["items"]
+        assert item["private_mac"] is True
+        assert [used["mac"] for used in item["randomized"]] == [PHONE_AGAIN, PHONE]
+        assert item["randomized"][0]["addresses"] == ["192.168.1.31"]
+
+    def test_an_ordinary_device_has_none(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        stock(session)
+
+        assert all(item["randomized"] == [] for item in get(client).json()["items"])
+
+    def test_either_hardware_address_finds_it(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        two_phones(session)
+
+        assert get(client, f"q={PHONE}").json()["total"] == 1
+        assert get(client, "q=06aabbccddee").json()["total"] == 1
+        assert get(client, "q=192.168.1.30").json()["total"] == 1
+
+    def test_the_key_of_either_opens_its_page(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        two_phones(session)
+        (item,) = get(client).json()["items"]
+
+        for key in (item["key"], *(f"device-{other}" for other in _others(session, item["key"]))):
+            page = client.get(f"{BASE}/{key}")
+
+            assert page.status_code == 200
+            assert page.json()["asset"]["key"] == item["key"]
+            assert [address["address"] for address in page.json()["addresses"]] == [
+                "192.168.1.31",
+                "192.168.1.30",
+            ]
+
+    def test_what_the_owner_says_is_kept_for_each_and_taken_back_for_each(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        two_phones(session)
+        (item,) = get(client).json()["items"]
+
+        saved = client.put(
+            f"{BASE}/{item['key']}/profile",
+            json={"kind": "phone", "importance": "important"},
+            headers=headers(csrf_token),
+        )
+        kept = session.scalars(select(AssetProfile.key)).all()
+        other = f"device-{_others(session, item['key'])[0]}"
+        gone = client.delete(f"{BASE}/{other}/profile", headers=headers(csrf_token))
+
+        assert saved.status_code == 200
+        assert len(kept) == 2
+        assert gone.status_code == 204
+        assert session.scalars(select(AssetProfile.key)).all() == []
+        assert get(client).json()["items"][0]["profile"] is None
+
+
+def _others(session: Session, key: str) -> list[int]:
+    """The ids of the devices merged into the asset with this key."""
+    return [
+        device_id
+        for device_id in session.scalars(select(Device.id).order_by(Device.id))
+        if f"device-{device_id}" != key
+    ]

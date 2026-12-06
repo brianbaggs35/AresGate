@@ -41,6 +41,9 @@ class OwnedOut(BaseModel):
     name: str
     vendor: str | None
     mac: str | None
+    # The hardware address was made up by the device, and how many it has used in all.
+    private_mac: bool
+    randomized: int
     status: StatusName
     # One of the firewall's own addresses, which all the traffic to and from the Internet crosses.
     own: bool
@@ -145,6 +148,8 @@ def _owned(asset: Asset | None) -> OwnedOut | None:
         name=asset.name,
         vendor=asset.vendor,
         mac=asset.mac,
+        private_mac=asset.private_mac,
+        randomized=len(asset.randomized),
         status=asset.status,
         own=asset.own,
         profile=profile_out(asset.profile),

@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.assets import inventory
+from app.assets import profile as profiles
 from app.assets.inventory import Asset, Inventory
 from app.devices.sighting import NewSighting
 from app.devices.store import record
@@ -580,3 +581,209 @@ class TestWhoCouldListDevices:
     def test_an_integration_this_version_does_not_know_is_named_by_its_key(self) -> None:
         assert inventory.name_of("somenew") == "somenew"
         assert inventory.name_of("crowdsec") == "CrowdSec"
+
+
+PHONE_AGAIN = "06:aa:bb:cc:dd:ee"
+PHONE_THIRD = "0a:aa:bb:cc:dd:ee"
+
+
+class TestADeviceThatMakesUpItsHardwareAddress:
+    def test_the_same_name_under_several_made_up_addresses_is_one_asset(
+        self, session: Session
+    ) -> None:
+        earlier = AssetSpec(hostname="Brians-Phone", mac=PHONE, listed=(arp(600),))
+        later = AssetSpec(hostname="brians-phone", mac=PHONE_AGAIN, listed=(arp(1),))
+
+        found = load(session, [earlier, later])
+
+        asset = one(found)
+        assert asset.keys == (asset.key, asset.randomized[0].key)
+        assert asset.randomized[0].key != asset.key
+        assert asset.private_mac
+        assert [used.mac for used in asset.randomized] == [PHONE_AGAIN, PHONE]
+        # The one it uses now is the one it was last seen with.
+        assert asset.mac == PHONE_AGAIN
+        assert asset.status == "online"
+
+    def test_a_name_in_other_case_or_with_a_domain_is_the_same_name(self, session: Session) -> None:
+        first = AssetSpec(hostname="Brians-Phone", mac=PHONE)
+        second = AssetSpec(hostname="brians-phone.lan", mac=PHONE_AGAIN)
+
+        assert len(one(load(session, [first, second])).randomized) == 2
+
+    def test_every_hardware_address_is_kept_with_when_it_was_seen_and_the_addresses_it_had(
+        self, session: Session
+    ) -> None:
+        earlier = AssetSpec(
+            hostname="phone", mac=PHONE, addresses=("192.168.1.30",), listed=(arp(600),)
+        )
+        later = AssetSpec(
+            hostname="phone", mac=PHONE_AGAIN, addresses=("192.168.1.31",), listed=(arp(1),)
+        )
+
+        asset = one(load(session, [earlier, later]))
+
+        assert {
+            used.mac: [str(address) for address in used.addresses] for used in asset.randomized
+        } == {
+            PHONE: ["192.168.1.30"],
+            PHONE_AGAIN: ["192.168.1.31"],
+        }
+        assert all(used.first_seen_at <= used.last_seen_at for used in asset.randomized)
+        assert [str(address) for address in asset.addresses] == ["192.168.1.31", "192.168.1.30"]
+        assert asset.current == 1
+
+    def test_an_address_both_had_is_listed_once(self, session: Session) -> None:
+        earlier = AssetSpec(
+            hostname="phone", mac=PHONE, addresses=("192.168.1.30",), listed=(arp(600),)
+        )
+        later = AssetSpec(
+            hostname="phone", mac=PHONE_AGAIN, addresses=("192.168.1.30",), listed=(arp(1),)
+        )
+
+        asset = one(load(session, [earlier, later]))
+
+        assert [str(address) for address in asset.addresses] == ["192.168.1.30"]
+
+    def test_the_integrations_that_listed_either_are_listed_once_over_the_whole_span(
+        self, session: Session
+    ) -> None:
+        earlier = AssetSpec(hostname="phone", mac=PHONE, listed=(arp(600),))
+        later = AssetSpec(hostname="phone", mac=PHONE_AGAIN, listed=(arp(1),))
+
+        asset = one(load(session, [earlier, later]))
+
+        (listing,) = asset.listings
+        assert (listing.source, listing.via) == ("opnsense", "arp")
+        assert listing.last_seen_at == NOW - timedelta(minutes=1)
+        assert listing.first_seen_at <= NOW - timedelta(minutes=600)
+
+    def test_the_first_time_it_was_seen_is_the_first_of_them(self, session: Session) -> None:
+        earlier = AssetSpec(hostname="phone", mac=PHONE, first_seen_hours=24 * 20)
+        later = AssetSpec(hostname="phone", mac=PHONE_AGAIN, first_seen_hours=2)
+
+        asset = one(load(session, [earlier, later]))
+
+        assert asset.first_seen_at == NOW - timedelta(hours=24 * 20)
+        assert not asset.is_new
+
+    def test_a_maker_or_name_that_only_one_has_is_the_assets(self, session: Session) -> None:
+        earlier = AssetSpec(hostname="phone", mac=PHONE)
+        later = AssetSpec(hostname="phone", mac=PHONE_AGAIN, vendor="Example")
+
+        asset = one(load(session, [earlier, later]))
+
+        assert (asset.name, asset.vendor, asset.identified) == ("phone", "Example", True)
+
+    def test_a_device_with_one_made_up_address_has_no_list_of_them(self, session: Session) -> None:
+        asset = one(load(session, [AssetSpec(hostname="phone", mac=PHONE)]))
+
+        assert asset.private_mac
+        assert asset.randomized == ()
+        assert asset.keys == (asset.key,)
+
+    def test_different_names_are_different_devices(self, session: Session) -> None:
+        found = load(
+            session,
+            [AssetSpec(hostname="phone", mac=PHONE), AssetSpec(hostname="tablet", mac=PHONE_AGAIN)],
+        )
+
+        assert len(found.assets) == 2
+
+    def test_a_name_too_common_to_say_so_does_not_merge_them(self, session: Session) -> None:
+        found = load(
+            session,
+            [
+                AssetSpec(hostname="iPhone", mac=PHONE),
+                AssetSpec(hostname="iphone", mac=PHONE_AGAIN),
+            ],
+        )
+
+        assert len(found.assets) == 2
+
+    def test_a_device_with_no_name_is_never_merged(self, session: Session) -> None:
+        found = load(session, [AssetSpec(mac=PHONE), AssetSpec(mac=PHONE_AGAIN)])
+
+        assert len(found.assets) == 2
+
+    def test_the_makers_own_address_is_never_merged_into_one_that_was_made_up(
+        self, session: Session
+    ) -> None:
+        found = load(
+            session,
+            [AssetSpec(hostname="phone", mac=PHONE), AssetSpec(hostname="phone", mac=LAPTOP)],
+        )
+
+        assert len(found.assets) == 2
+
+    def test_three_of_them_are_one_and_the_key_stays_the_first(self, session: Session) -> None:
+        specs = [
+            AssetSpec(hostname="phone", mac=mac, listed=(arp(minutes),))
+            for mac, minutes in ((PHONE, 900), (PHONE_AGAIN, 300), (PHONE_THIRD, 1))
+        ]
+
+        asset = one(load(session, specs))
+
+        assert asset.key == asset.randomized[2].key
+        assert len(asset.keys) == 3
+        assert [used.mac for used in asset.randomized] == [PHONE_THIRD, PHONE_AGAIN, PHONE]
+
+    def test_an_agent_with_the_name_is_that_device_though_several_have_it(
+        self, session: Session
+    ) -> None:
+        specs = [
+            AssetSpec(hostname="phone", mac=PHONE),
+            AssetSpec(hostname="phone", mac=PHONE_AGAIN),
+        ]
+        agent = HostSpec("002", hostname="phone")
+
+        asset = one(load(session, specs, [agent]))
+
+        wazuh = next(item for item in asset.listings if item.source == "wazuh")
+        assert wazuh.matched_by == "hostname"
+
+    def test_an_agent_at_the_address_of_either_is_that_device(self, session: Session) -> None:
+        specs = [
+            AssetSpec(hostname="phone", mac=PHONE, addresses=("192.168.1.30",), listed=(arp(600),)),
+            AssetSpec(hostname="phone", mac=PHONE_AGAIN, addresses=("192.168.1.31",)),
+        ]
+        agent = HostSpec("002", address="192.168.1.30")
+
+        asset = one(load(session, specs, [agent]))
+
+        assert (
+            next(item for item in asset.listings if item.source == "wazuh").matched_by == "address"
+        )
+
+    def test_what_the_owner_said_of_either_is_said_of_the_asset(self, session: Session) -> None:
+        specs = [
+            AssetSpec(hostname="phone", mac=PHONE, listed=(arp(600),)),
+            AssetSpec(hostname="phone", mac=PHONE_AGAIN, listed=(arp(1),)),
+        ]
+        factories.assets(session, NOW, specs, [])
+        session.flush()
+        before = one(inventory.load(session, NOW))
+        absorbed = before.randomized[0].key
+        assert absorbed != before.key
+        profiles.save(session, absorbed, "phone", "Mum's phone", NOW)
+        session.flush()
+
+        asset = one(inventory.load(session, NOW))
+
+        assert asset.profile is not None
+        assert asset.profile.purpose == "Mum's phone"
+
+    def test_an_address_the_older_one_had_more_recently_is_listed_once_too(
+        self, session: Session
+    ) -> None:
+        first = AssetSpec(
+            hostname="phone", mac=PHONE, addresses=("192.168.1.30",), listed=(arp(1),)
+        )
+        second = AssetSpec(
+            hostname="phone", mac=PHONE_AGAIN, addresses=("192.168.1.30",), listed=(arp(600),)
+        )
+
+        asset = one(load(session, [first, second]))
+
+        assert [str(address) for address in asset.addresses] == ["192.168.1.30"]
+        assert asset.current == 1
