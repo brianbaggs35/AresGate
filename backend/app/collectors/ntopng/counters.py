@@ -19,15 +19,21 @@ Read from ntopng's source (``scripts/lua/rest/v2/get/alert/{severity,type}/count
 ``alert_store/all_alert_store.lua``), which the documentation has no page for. Not tried against a
 live ntopng. The user must be allowed to see alerts. The scripts ask ntopng's own alert database
 and fail, in ntopng, if that can't answer; ntopng then redirects to its error page, which
-``probes.ntopng_redirected`` tells from a refused login and reports with what the script said."""
+``probes.ntopng_redirected`` tells from a refused login and reports with what the script said.
+One of the two scripts failing inside ntopng (some versions' severity script ends in "attempt to
+index a nil value", which only ntopng can put right) does not fail the run: the other's counts are
+kept, and the run fails only when no script could answer."""
 
+import logging
 from datetime import timedelta
 
 from app.collectors import traffic
 from app.collectors.base import Collector, CollectorFailed, Context, Outcome
-from app.collectors.ntopng.api import PRODUCT, interfaces, names, read
+from app.collectors.ntopng.api import PRODUCT, ScriptFailed, interfaces, names, read
 from app.collectors.readings import Readings, number
 from app.integrations import probes
+
+logger = logging.getLogger(__name__)
 
 SEVERITY = "/lua/rest/v2/get/alert/severity/counters.lua"
 KIND = "/lua/rest/v2/get/alert/type/counters.lua"
@@ -50,6 +56,8 @@ class AlertCounters(Collector):
     async def collect(self, context: Context) -> Outcome:
         ports = await names(context)
         readings = Readings(context)
+        failed: list[ScriptFailed] = []
+        answered = 0
         for ifid in await interfaces(context):
             port = ports.get(ifid, str(ifid))
             query = {
@@ -61,11 +69,21 @@ class AlertCounters(Collector):
                 (SEVERITY, "alerts.by_severity", "severity"),
                 (KIND, "alerts.by_kind", "kind"),
             ):
-                rows = probes.as_array(await read(context, path, query))
+                try:
+                    rows = probes.as_array(await read(context, path, query))
+                except ScriptFailed as problem:
+                    # One of ntopng's scripts failing inside ntopng says nothing of the other,
+                    # whose counts are still worth keeping.
+                    logger.warning("ntopng's %s failed for interface %s: %s", path, ifid, problem)
+                    failed.append(problem)
+                    continue
+                answered += 1
                 if rows is None:
                     raise CollectorFailed(probes.unexpected(PRODUCT).message)
                 for (entity, name), count in _totals(rows).items():
                     readings.add(metric, count, interface=port, entity=entity, **{label: name})
+        if failed and not answered:
+            raise failed[0]
         return Outcome(items=await readings.save())
 
 

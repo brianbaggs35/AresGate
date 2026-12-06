@@ -274,6 +274,15 @@ NTOPNG_ERROR_PAGE = "/lua/http_status_code.lua"
 NTOPNG_PAID = {"pro_only": "ntopng Pro", "enterprise_only": "ntopng Enterprise"}
 
 
+def ntopng_script_failed(reply: Reply) -> bool:
+    """Whether a redirect from ntopng says that its own script failed, which is a fault inside
+    ntopng, and not a refused login, a page it doesn't have or one it won't answer."""
+    target = urlsplit(reply.headers.get("location", ""))
+    if not target.path.endswith(NTOPNG_ERROR_PAGE):
+        return False
+    return next(iter(parse_qs(target.query).get("message", [])), "") == "internal_error"
+
+
 def ntopng_redirected(reply: Reply, path: str = "") -> str:
     """What a redirect from ntopng means, for the page of its REST API that was asked for. The
     login is only refused when it is sent to the login page: its error page, which a page it

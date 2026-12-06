@@ -22,6 +22,13 @@ Every release's notes are here, newest first. The format follows
   randomized hardware address and how many it has used, and its page lists every one of them with
   when it was seen and the addresses it had. Any of them finds it in a search, what you say it is
   applies to all of them, and the Devices page says so for its addresses too.
+- **One of ntopng's alert count scripts failing no longer fails the collector.** The ntopng
+  collector *Alert counts* read the counts by severity and by kind, and ntopng's own script for the
+  severity counts can fail inside ntopng (`attempt to index a nil value`, with the login accepted),
+  which failed the whole run and showed on the Status page every five minutes. Each script is now
+  read on its own: the counts of the other are kept, the failure is written to AresGate's log, and
+  the run fails only when neither script could answer. The cause is in ntopng's script, which
+  AresGate can't change.
 - **The web app's build no longer warns about a deprecated Sass function.** The charts' stylesheet
   now loads the list functions the current way.
 - **The release workflow's security scan honours the ignore list, and its identity check compares
