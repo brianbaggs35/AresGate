@@ -742,8 +742,9 @@ def unclassify_asset(
 ) -> Response:
     """Takes back what was said of an asset."""
     asset = next((item for item in inventory.load(db, utcnow()).assets if key in item.keys), None)
-    cleared = [profiles.clear(db, each) for each in (asset.keys if asset else (key,))]
-    if not any(cleared):
+    # Every key is cleared, so this counts them instead of stopping at the first that was.
+    cleared = sum(profiles.clear(db, each) for each in (asset.keys if asset else (key,)))
+    if not cleared:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nothing was said of that asset.")
     weighing.refresh(db)
     record_audit(
