@@ -1,4 +1,5 @@
 import type { Asset } from '@/api/assets'
+import type { Capture } from '@/api/captures'
 import { apiGet, apiPatch, apiPost } from '@/api/client'
 import type { Judgement } from '@/api/threatIntel'
 import type { VerdictKind } from '@/api/verdicts'
@@ -829,6 +830,19 @@ export function incidentParams(query: IncidentQuery): URLSearchParams {
 /** One incident with the reasons for its confidence, its timeline and the devices in it. */
 export function fetchIncident(id: number): Promise<IncidentDetail> {
   return apiGet<IncidentDetail>(`/incidents/${id.toString()}`)
+}
+
+/** A few seconds of an incident's address's packets, caught while it was going on. */
+export interface IncidentCapture extends Omit<Capture, 'max_packets'> {
+  id: number
+  taken_at: string
+}
+
+/** The packets of an incident, the latest capture first. Empty unless it was captured. */
+export function fetchIncidentPackets(id: number): Promise<IncidentCapture[]> {
+  return apiGet<{ captures: IncidentCapture[] }>(`/incidents/${id.toString()}/packets`).then(
+    (found) => found.captures,
+  )
 }
 
 /** Says what is being done about an incident, and returns it as it is now. */

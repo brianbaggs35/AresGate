@@ -35,6 +35,7 @@ import IncidentAgents from '@/components/IncidentAgents.vue'
 import IncidentConversations from '@/components/IncidentConversations.vue'
 import IncidentPath from '@/components/IncidentPath.vue'
 import IncidentThrough from '@/components/IncidentThrough.vue'
+import IncidentPackets from '@/components/IncidentPackets.vue'
 import IncidentWire from '@/components/IncidentWire.vue'
 import TrustButton from '@/components/TrustButton.vue'
 import IncidentCoverage from '@/components/IncidentCoverage.vue'
@@ -457,6 +458,8 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
       >
         <IncidentWire :wire="shown.wire" />
       </SectionCard>
+
+      <IncidentPackets :incident-id="shown.id" />
 
       <SectionCard
         v-if="shown.path"

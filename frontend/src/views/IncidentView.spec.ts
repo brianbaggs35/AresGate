@@ -42,6 +42,7 @@ async function open({ found = detail(), verdicts = [] }: Options = {}) {
   if (verdicts instanceof Error) fetchVerdicts.mockRejectedValue(verdicts)
   else fetchVerdicts.mockResolvedValue(verdicts)
   vi.spyOn(agentsApi, 'fetchIncidentTimeline').mockResolvedValue([])
+  vi.spyOn(incidentsApi, 'fetchIncidentPackets').mockResolvedValue([])
   vi.spyOn(agentsApi, 'fetchPlanSteps').mockResolvedValue({ pending: [], recent: [] })
   const setStatus = vi.spyOn(incidentsApi, 'setIncidentStatus')
   const ask = vi.spyOn(incidentsApi, 'askAi').mockResolvedValue(triage())

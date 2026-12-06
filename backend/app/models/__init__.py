@@ -61,6 +61,7 @@ from app.models.incidents import STATUSES as INCIDENT_STATUSES
 from app.models.incidents import (
     AddressName,
     Incident,
+    IncidentCapture,
     IncidentChain,
     IncidentFamily,
     IncidentSignal,
@@ -135,6 +136,7 @@ __all__ = [
     "HostSystem",
     "HostTrait",
     "Incident",
+    "IncidentCapture",
     "IncidentChain",
     "IncidentFamily",
     "IncidentSignal",

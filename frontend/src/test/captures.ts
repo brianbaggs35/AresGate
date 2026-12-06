@@ -1,4 +1,5 @@
 import type { Capture, CapturedPacket } from '@/api/captures'
+import type { IncidentCapture } from '@/api/incidents'
 
 export function packet(changes: Partial<CapturedPacket> = {}): CapturedPacket {
   return {
@@ -43,6 +44,18 @@ export function capture(changes: Partial<Capture> = {}): Capture {
     cut: false,
     protocols: [{ protocol: 'TCP', packets: 3 }],
     max_packets: 300,
+    ...changes,
+  }
+}
+
+/** A capture kept with an incident, as the server sends one. */
+export function incidentCapture(changes: Partial<IncidentCapture> = {}): IncidentCapture {
+  const shown: Partial<Capture> = capture({ host: '45.33.1.7' })
+  delete shown.max_packets
+  return {
+    ...(shown as Omit<Capture, 'max_packets'>),
+    id: 1,
+    taken_at: '2026-11-14T10:05:00Z',
     ...changes,
   }
 }

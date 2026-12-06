@@ -24,6 +24,7 @@ from app.api import conversations as conversation_api
 from app.api import wire as wire_api
 from app.api.ai import AiContext
 from app.api.assets import AssetOut, asset_out
+from app.api.captures import PacketOut, ProtocolOut
 from app.api.conversations import ConversationsOut
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
 from app.api.deps import Db, SignedIn, record_audit, signed_in
@@ -58,6 +59,7 @@ from app.models import (
     AiTriage,
     Device,
     Incident,
+    IncidentCapture,
     IncidentFamily,
     IncidentSignal,
     NvdCve,
@@ -1590,6 +1592,54 @@ def get_incident(incident_id: IncidentId, db: Db) -> IncidentDetail:
     # What was asked of the resolver about its addresses is kept.
     db.commit()
     return detail
+
+
+class IncidentCaptureOut(BaseModel):
+    id: int
+    taken_at: AwareDatetime
+    host: str
+    seconds: int
+    packets: list[PacketOut]
+    total: int
+    skipped: int
+    bytes: int
+    cut: bool
+    protocols: list[ProtocolOut]
+
+
+class IncidentPackets(BaseModel):
+    captures: list[IncidentCaptureOut]
+
+
+@router.get("/{incident_id}/packets")
+def get_packets(incident_id: IncidentId, db: Db) -> IncidentPackets:
+    """The packets ntopng caught while the incident was going on, the latest capture first. Empty
+    unless the owner allowed ntopng to capture the packets of threats and this one was."""
+    incident = _found(db, incident_id)
+    rows = db.scalars(
+        select(IncidentCapture)
+        .where(IncidentCapture.incident_id == incident.id)
+        .order_by(IncidentCapture.taken_at.desc())
+    )
+    return IncidentPackets(
+        captures=[
+            IncidentCaptureOut(
+                id=row.id,
+                taken_at=row.taken_at,
+                host=str(row.host),
+                seconds=row.seconds,
+                packets=[PacketOut.model_validate(packet) for packet in row.packets],
+                total=row.total,
+                skipped=row.skipped,
+                bytes=row.size,
+                cut=row.cut,
+                protocols=[
+                    ProtocolOut(protocol=name, packets=count) for name, count in row.protocols
+                ],
+            )
+            for row in rows
+        ]
+    )
 
 
 @router.patch("/{incident_id}")
