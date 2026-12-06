@@ -170,6 +170,7 @@ onMounted(() => load())
         :attention="overview.attention"
         :total="overview.attention_total"
         :briefing="overview.briefing"
+        @reviewed="saved"
       />
 
       <AgentActivity :activity="overview.activity" :performance="overview.performance" />

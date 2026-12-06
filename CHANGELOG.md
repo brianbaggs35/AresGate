@@ -30,6 +30,12 @@ Every release's notes are here, newest first. The format follows
   incident does, and is never sent to an AI. The ntopng user needs the right to download packet
   captures.
 
+- **Clear the findings in Mission control.** Each finding on the Agents page now has **Verified**
+  (you checked it) and **Mark safe** (it is harmless), and a cleared finding goes away and stays
+  away while the agent words it the same. Where a finding names incidents, marking it safe offers to
+  mark those incidents not suspicious too, which gives what each is about a "not suspicious" verdict
+  you can take back on the Verdicts page.
+
 ### Fixed
 
 - **The Domains and Web addresses tabs of Threat intelligence fill by themselves.** Only IP

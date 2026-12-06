@@ -91,6 +91,7 @@ class Action(StrEnum):
     AGENT_HANDOFF = "agent.handoff"
     AGENT_PLAN_APPROVED = "agent.plan_approved"
     AGENT_PLAN_DISMISSED = "agent.plan_dismissed"
+    AGENT_FINDING_REVIEWED = "agent.finding_reviewed"
     NOISE_FILTERS_CHANGED = "noise.filters_changed"
     REVIEW_ANSWERED = "review.answered"
     REVIEW_AGREED_ALL = "review.agreed_all"

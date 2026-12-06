@@ -240,6 +240,7 @@ export const attention = (overrides: Partial<AttentionItem> = {}): AttentionItem
   detail: 'Check the firewall rule for port 22.',
   action: 'Close port 22 on the router.',
   status: 'new',
+  cites: [],
   ...overrides,
 })
 

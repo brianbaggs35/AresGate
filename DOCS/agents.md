@@ -225,6 +225,15 @@ most serious findings across all agents, each leading to the agent that raised i
 findings of an agent's last finished run are listed, and only the medium, high and critical ones,
 so a finding the agent no longer reports goes away by itself.
 
+Each finding has two buttons that clear it. **Verified** says you checked it. **Mark safe** says it
+is harmless; where the finding names incidents, it asks whether to mark those incidents safe as well,
+which gives each address (or alert) they are about a "not suspicious" verdict, the same verdict as on
+the Incidents page, so you can take it back on the Verdicts page. That choice is off unless you tick
+it. A cleared finding stays out of Mission control for as long as the agent words it the same in its
+later runs; a finding it words differently is a new one and is listed again. The agent's own page
+still shows what it found (`POST /api/agents/{id}/findings/review`, in the activity log as
+`agent.finding_reviewed`).
+
 Under it is what the team has been doing: how many runs of all the agents ended in the last 30 days,
 how many of them finished (a run you stopped is counted as neither a success nor a failure), how
 long a run takes on average and how many findings the finished ones raised, and a feed of the

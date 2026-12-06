@@ -267,3 +267,25 @@ class AgentPlanStep(Base):
     status: Mapped[str] = mapped_column(String(9), default="pending")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+
+class AgentFindingReview(Base):
+    """What the owner decided about a finding of an agent, so that Mission control stops listing
+    it: ``verified`` (they looked, and it is what the agent said or has been dealt with) or
+    ``safe`` (it is harmless). ``finding`` is the finding's title as ``graph.same`` reads it, which
+    is what makes a finding the same one in the agent's next run. A finding the agent words
+    differently is a new one and is listed again."""
+
+    __tablename__ = "agent_finding_reviews"
+    __table_args__ = (
+        UniqueConstraint("agent_id", "finding", name="uq_agent_finding_reviews_agent_id_finding"),
+        CheckConstraint("decision IN ('verified', 'safe')", name="decision"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    agent_id: Mapped[int] = mapped_column(BigInteger, ForeignKey(AGENT_ID, ondelete="CASCADE"))
+    finding: Mapped[str] = mapped_column(String(300))
+    decision: Mapped[str] = mapped_column(String(8))
+    # The finding's title as the owner saw it, for the record.
+    title: Mapped[str] = mapped_column(String(200))
+    reviewed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
