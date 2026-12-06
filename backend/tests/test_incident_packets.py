@@ -275,8 +275,9 @@ def test_a_failed_capture_is_logged_and_waited_out(
     async def loop() -> None:
         await packets.run(new_session_for(session), settings, _record)
 
+    running = loop()
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(loop())
+        asyncio.run(running)
 
     assert waits == [packets.RETRY.total_seconds()] * 2
     assert "ntopng said no." in caplog.text
@@ -304,8 +305,9 @@ def test_a_surprise_is_logged_and_does_not_stop_the_loop(
     async def loop() -> None:
         await packets.run(new_session_for(session), settings, _record)
 
+    running = loop()
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(loop())
+        asyncio.run(running)
 
     assert "Couldn't capture the packets of a threat" in caplog.text
 
@@ -324,8 +326,9 @@ def test_nothing_is_asked_when_collecting_is_off(
     async def loop() -> None:
         await packets.run(new_session_for(session), settings, _record, enabled=False)
 
+    running = loop()
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(loop())
+        asyncio.run(running)
 
     assert asked == []
 
