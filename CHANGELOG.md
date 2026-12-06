@@ -32,6 +32,15 @@ Every release's notes are here, newest first. The format follows
 
 ### Fixed
 
+- **The Domains and Web addresses tabs of Threat intelligence fill by themselves.** Only IP
+  addresses were looked up in the background, so with every service connected the other two tabs
+  stayed empty until someone searched. The domains an incident's alerts name (the name a TLS client
+  asked for, a name that was looked up, the host of a web request) and the web requests sent
+  without encryption (without their query) are now asked about too, each service for the kinds it
+  answers about. Answers are kept as a cache, as they were for addresses: a subject whose answer is
+  fresh is not asked about again (a week if no engine flagged it, two days if one did), and one
+  whose answer has gone stale is asked about again, spending the allowance where answers change
+  soonest.
 - **A device that makes up its hardware address is no longer listed again and again.** Phones and
   laptops on Wi-Fi use a made-up hardware address and now and then a new one, and each was listed as
   a new device on the Assets page. Devices with a made-up hardware address and the same host name are

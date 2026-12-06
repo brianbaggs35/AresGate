@@ -230,11 +230,12 @@ describe('ThreatKnown', () => {
   })
 
   it.each([
-    ['domain', 'a domain'],
-    ['url', 'a web address'],
+    ['ip', 'IP addresses'],
+    ['domain', 'domains'],
+    ['url', 'web addresses'],
   ] as const)(
-    'says a %s is kept only once someone searches for one, since none is looked up by itself',
-    async (kind, about) => {
+    'says the %s tab fills from what recent incidents name, and by a search',
+    async (kind, plural) => {
       const { find } = await mountKnown(
         knownPage({
           total: 0,
@@ -245,8 +246,8 @@ describe('ThreatKnown', () => {
       )
 
       const text = find('known-empty').text()
-      expect(text).toContain(`AresGate asks about ${about} only when you search for one`)
-      expect(text).not.toContain('lookup about an incident')
+      expect(text).toContain(`from a lookup about an incident, shows up here for ${plural}`)
+      expect(text).toContain(`AresGate asks about the ones that recent incidents name`)
     },
   )
 

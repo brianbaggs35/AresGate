@@ -6,18 +6,25 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from ipaddress import ip_address, ip_network
-from typing import Any
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
+from typing import Any, cast
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
 from app.integrations import netguard, service
 from app.integrations.client import Call, CallFailed, Target
 from app.intel import budget, candidates, run, store, subjects, virustotal
-from app.models import Incident, IntegrationConnection, IntelLookup, IntelSubject, Interface
+from app.models import (
+    Incident,
+    IncidentSignal,
+    IntegrationConnection,
+    IntelLookup,
+    IntelSubject,
+    Interface,
+)
 from app.models.base import utcnow
 from tests.test_incidents_search import incident as make_incident
 
@@ -67,6 +74,16 @@ def incident(session: Session, addresses: list[str], last_seen: datetime) -> Inc
         first_seen_at=last_seen - timedelta(minutes=5),
         last_seen_at=last_seen,
     )
+
+
+def next_address(
+    session: Session, provider: str, now: datetime, *, ipv4_only: bool = False
+) -> IPv4Address | IPv6Address | None:
+    """The address that comes next, when it is an address that does."""
+    found = candidates.next_subject(
+        session, provider, now, ipv4_only=ipv4_only, kinds=frozenset({"ip"})
+    )
+    return None if found is None else found.address
 
 
 def interface(session: Session, role: str, networks: list[Any]) -> Interface:
@@ -380,20 +397,20 @@ def test_the_first_public_address_of_the_most_recent_incident_is_next(session: S
     incident(session, [str(HOME), str(ADDRESS)], NOW - timedelta(hours=1))
     incident(session, [str(OTHER)], NOW - timedelta(hours=3))
 
-    assert candidates.next_address(session, PROVIDER, NOW) == ADDRESS
+    assert next_address(session, PROVIDER, NOW) == ADDRESS
 
 
 def test_an_address_on_the_home_s_own_internet_side_is_never_next(session: Session) -> None:
     interface(session, "internet", ["8.8.4.0/24"])
     incident(session, [str(WAN)], NOW - timedelta(hours=1))
 
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
 
 def test_the_home_network_is_never_asked_about(session: Session) -> None:
     incident(session, [str(HOME)], NOW - timedelta(hours=1))
 
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
 
 def answer_at(
@@ -418,14 +435,14 @@ def test_an_address_whose_answer_is_fresh_is_not_asked_about_again(
     incident(session, [str(ADDRESS)], NOW - timedelta(hours=1))
     answer_at(session, NOW - timedelta(days=1), answer=answer)
 
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
 
 def test_an_answer_that_is_no_longer_fresh_is_asked_about_again(session: Session) -> None:
     incident(session, [str(ADDRESS)], NOW - timedelta(hours=1))
     answer_at(session, NOW - timedelta(days=8), answer=virustotal.Reported(CLEAN))
 
-    assert candidates.next_address(session, PROVIDER, NOW) == ADDRESS
+    assert next_address(session, PROVIDER, NOW) == ADDRESS
 
 
 def test_a_flagged_address_is_asked_about_again_sooner_than_a_clean_one(session: Session) -> None:
@@ -435,7 +452,7 @@ def test_a_flagged_address_is_asked_about_again_sooner_than_a_clean_one(session:
         session, NOW - timedelta(days=3), address=str(OTHER), answer=virustotal.Reported(CLEAN)
     )
 
-    assert candidates.next_address(session, PROVIDER, NOW) == ADDRESS
+    assert next_address(session, PROVIDER, NOW) == ADDRESS
 
 
 def test_an_address_with_no_answer_comes_before_one_whose_answer_is_no_longer_fresh(
@@ -445,7 +462,7 @@ def test_an_address_with_no_answer_comes_before_one_whose_answer_is_no_longer_fr
     incident(session, [str(OTHER)], NOW - timedelta(hours=3))
     answer_at(session, NOW - timedelta(days=8))
 
-    assert candidates.next_address(session, PROVIDER, NOW) == OTHER
+    assert next_address(session, PROVIDER, NOW) == OTHER
 
 
 def test_the_answer_that_stopped_being_fresh_longest_ago_is_asked_about_first(
@@ -456,7 +473,7 @@ def test_the_answer_that_stopped_being_fresh_longest_ago_is_asked_about_first(
     answer_at(session, NOW - timedelta(days=4))
     answer_at(session, NOW - timedelta(days=6), address=str(OTHER))
 
-    assert candidates.next_address(session, PROVIDER, NOW) == OTHER
+    assert next_address(session, PROVIDER, NOW) == OTHER
 
 
 def test_an_address_asked_about_within_the_hour_waits_even_if_its_answer_is_old(
@@ -466,18 +483,18 @@ def test_an_address_asked_about_within_the_hour_waits_even_if_its_answer_is_old(
     answer_at(session, NOW - timedelta(days=8))
     lookup_at(session, NOW - timedelta(minutes=30), outcome=store.LIMITED)
 
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
 
 def test_a_failed_lookup_is_tried_again_after_an_hour(session: Session) -> None:
     incident(session, [str(ADDRESS)], NOW - timedelta(hours=1))
     lookup_at(session, NOW - timedelta(minutes=30), outcome=store.FAILED)
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
     session.query(IntelLookup).delete()
     lookup_at(session, NOW - timedelta(hours=2), outcome=store.FAILED)
 
-    assert candidates.next_address(session, PROVIDER, NOW) == ADDRESS
+    assert next_address(session, PROVIDER, NOW) == ADDRESS
 
 
 def test_the_lookups_of_another_provider_do_not_stop_an_address(session: Session) -> None:
@@ -485,17 +502,17 @@ def test_the_lookups_of_another_provider_do_not_stop_an_address(session: Session
     lookup_at(session, NOW - timedelta(minutes=5), provider="another")
     answer_at(session, NOW - timedelta(days=1), provider="another")
 
-    assert candidates.next_address(session, PROVIDER, NOW) == ADDRESS
+    assert next_address(session, PROVIDER, NOW) == ADDRESS
 
 
 def test_incidents_not_seen_for_a_week_are_not_looked_through(session: Session) -> None:
     incident(session, [str(ADDRESS)], NOW - timedelta(days=8))
 
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
 
 def test_no_incidents_means_no_address_to_ask_about(session: Session) -> None:
-    assert candidates.next_address(session, PROVIDER, NOW) is None
+    assert next_address(session, PROVIDER, NOW) is None
 
 
 # -- the lookups themselves
@@ -872,3 +889,211 @@ def test_of_two_equally_serious_answers_the_newer_is_the_standing(session: Sessi
     )
 
     assert store.standings_for(session, [ADDRESS])[ADDRESS].provider == "otx"
+
+
+# -- the domains and web addresses an incident's alerts name
+
+
+def signal_with_wire(
+    session: Session, found: Incident, wire: dict[str, Any], when: datetime
+) -> None:
+    session.add(
+        IncidentSignal(
+            incident_id=found.id,
+            event_id=session.scalar(
+                select(func.coalesce(func.max(IncidentSignal.event_id), 0) + 1)
+            ),
+            occurred_at=when,
+            source="opnsense",
+            kind="alert",
+            severity=2,
+            summary="An alert",
+            evidence={"facts": [], "tags": [], "mitre": [], "indicators": [], "wire": wire},
+        )
+    )
+    session.flush()
+
+
+def named_incident(session: Session, *wires: dict[str, Any]) -> Incident:
+    found = incident(session, [str(HOME)], NOW - timedelta(hours=1))
+    for number, wire in enumerate(wires):
+        signal_with_wire(session, found, wire, NOW - timedelta(minutes=number + 1))
+    session.commit()
+    return found
+
+
+def next_names(session: Session, **more: Any) -> list[tuple[str, str]]:
+    """What is asked about, one after the other, as each is answered."""
+    found: list[tuple[str, str]] = []
+    while (subject := candidates.next_subject(session, PROVIDER, NOW, **more)) is not None:
+        found.append((subject.kind, subject.text))
+        store.keep(session, PROVIDER, subject, virustotal.Reported(CLEAN), NOW)
+    return found
+
+
+def test_the_names_in_an_incident_s_alerts_are_asked_about_after_its_addresses(
+    session: Session,
+) -> None:
+    named_incident(
+        session,
+        {"certificate": {"sni": "Cloud.Example.net"}},
+        {"lookup": {"name": "bad.example.org"}},
+        {"request": {"host": "files.example.com", "url": "/a/b.exe?token=secret#top"}},
+    )
+    incident(session, [str(ADDRESS)], NOW - timedelta(hours=2))
+
+    assert next_names(session) == [
+        ("ip", str(ADDRESS)),
+        ("domain", "cloud.example.net"),
+        ("domain", "bad.example.org"),
+        ("domain", "files.example.com"),
+        ("url", "http://files.example.com/a/b.exe"),
+    ]
+
+
+def test_a_web_address_is_asked_about_without_its_query_and_a_missing_path_is_the_root(
+    session: Session,
+) -> None:
+    named_incident(
+        session,
+        {"request": {"host": "files.example.com", "url": "/a?x=1"}},
+        {"request": {"host": "other.example.com"}},
+    )
+
+    assert [found for found in next_names(session) if found[0] == "url"] == [
+        ("url", "http://files.example.com/a"),
+        ("url", "http://other.example.com/"),
+    ]
+
+
+def test_a_name_is_asked_about_only_when_the_service_answers_about_that_kind(
+    session: Session,
+) -> None:
+    named_incident(
+        session,
+        {"certificate": {"sni": "cloud.example.net"}, "request": {"host": "files.example.com"}},
+    )
+
+    assert next_names(session, kinds=frozenset({"ip"})) == []
+    assert next_names(session, kinds=frozenset({"ip", "domain"})) == [
+        ("domain", "cloud.example.net"),
+        ("domain", "files.example.com"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "wire",
+    [
+        {"certificate": {"sni": "printer.local"}},
+        {"lookup": {"name": "1.0.168.192.in-addr.arpa"}},
+        {"lookup": {"name": "93.184.216.34"}},
+        {"lookup": {"name": "192.168.1.20"}},
+        {"request": {"host": "files.example.com:8080 x"}},
+        {"certificate": {"sni": 7}},
+        {"certificate": "text"},
+        {"lookup": {"type": "A"}},
+        {"request": {"url": "/only/a/path"}},
+    ],
+    ids=[
+        "an internal name",
+        "a reverse lookup",
+        "a public address",
+        "a private address",
+        "something that isn't a host",
+        "a number",
+        "no members",
+        "no name",
+        "no host",
+    ],
+)
+def test_what_may_not_be_sent_or_is_not_a_name_is_left_out(
+    session: Session, wire: dict[str, Any]
+) -> None:
+    named_incident(session, wire)
+
+    assert next_names(session, kinds=frozenset({"domain", "url"})) == []
+
+
+def test_a_name_is_asked_about_once_however_often_it_is_seen(session: Session) -> None:
+    named_incident(session, *({"lookup": {"name": "bad.example.org"}} for _ in range(3)))
+
+    assert next_names(session, kinds=frozenset({"domain"})) == [("domain", "bad.example.org")]
+
+
+def test_the_names_of_incidents_not_seen_for_a_week_are_not_read(session: Session) -> None:
+    found = incident(session, [str(HOME)], NOW - timedelta(days=8))
+    signal_with_wire(
+        session, found, {"lookup": {"name": "bad.example.org"}}, NOW - timedelta(days=8)
+    )
+    session.commit()
+
+    assert next_names(session) == []
+
+
+def test_a_name_with_a_fresh_answer_waits_and_one_that_is_old_is_asked_about_again(
+    session: Session,
+) -> None:
+    named_incident(session, {"lookup": {"name": "bad.example.org"}})
+    subject = subjects.parse("bad.example.org")
+    store.keep(session, PROVIDER, subject, virustotal.Reported(CLEAN), NOW - timedelta(days=1))
+
+    assert candidates.next_subject(session, PROVIDER, NOW) is None
+
+    store.keep(session, PROVIDER, subject, virustotal.Reported(CLEAN), NOW - timedelta(days=8))
+    again = candidates.next_subject(session, PROVIDER, NOW)
+
+    assert again is not None
+    assert (again.kind, again.text) == ("domain", "bad.example.org")
+
+
+def test_a_name_asked_about_within_the_hour_waits(session: Session) -> None:
+    named_incident(session, {"lookup": {"name": "bad.example.org"}})
+    session.add(
+        IntelLookup(
+            provider=PROVIDER,
+            kind="domain",
+            subject="bad.example.org",
+            requested_at=NOW - timedelta(minutes=30),
+            outcome=store.FAILED,
+        )
+    )
+    session.commit()
+
+    assert candidates.next_subject(session, PROVIDER, NOW) is None
+
+
+def test_a_lookup_with_no_subject_does_not_stop_anything(session: Session) -> None:
+    named_incident(session, {"lookup": {"name": "bad.example.org"}})
+    session.add(
+        IntelLookup(
+            provider=PROVIDER, kind="domain", requested_at=NOW - timedelta(minutes=30), outcome="x"
+        )
+    )
+    session.commit()
+
+    found = candidates.next_subject(session, PROVIDER, NOW)
+
+    assert found is not None
+    assert found.text == "bad.example.org"
+
+
+def test_the_loop_asks_about_a_domain_and_keeps_the_answer_for_the_domains_tab(
+    session: Session, settings: Settings, connected: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named_incident(session, {"certificate": {"sni": "cloud.example.net"}})
+    session.execute(update(Incident).values(last_seen_at=utcnow() - timedelta(minutes=5)))
+    session.execute(update(IncidentSignal).values(occurred_at=utcnow() - timedelta(minutes=5)))
+    session.commit()
+    asked = answering(monkeypatch, virustotal.Reported(report=REPORT))
+
+    assert asyncio.run(run.lookup_once(new_session_for(session), settings, _record)) is True
+
+    session.expire_all()
+    sent = asked[0]
+    assert isinstance(sent, tuple)
+    subject = cast(subjects.Subject, sent[2])
+    assert (subject.kind, subject.text) == ("domain", "cloud.example.net")
+    [row] = session.scalars(select(IntelSubject)).all()
+    assert (row.kind, row.subject, row.host) == ("domain", "cloud.example.net", "cloud.example.net")
+    [lookup] = session.scalars(select(IntelLookup)).all()
+    assert (lookup.kind, lookup.subject, lookup.address) == ("domain", "cloud.example.net", None)
