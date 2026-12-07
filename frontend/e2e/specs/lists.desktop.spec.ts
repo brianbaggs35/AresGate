@@ -18,8 +18,10 @@ test.describe('views in the command palette', () => {
     await expect(panel.getByTestId('views-notice')).toHaveText('Saved as Laptops.')
     await page.keyboard.press('Escape')
     await page.goto('/devices')
+    // The shortcut is listened for once the app has started, which a key pressed at once can beat.
+    await expect(shell.searchButton).toBeVisible()
 
-    await page.keyboard.press('Control+k')
+    await shell.openPaletteWithKeys()
     await shell.paletteSearch.fill('assets laptops')
     await expect(shell.paletteRows).toHaveText(['Assets: Laptops'])
     await shell.paletteRows.first().click()

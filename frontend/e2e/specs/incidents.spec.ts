@@ -514,9 +514,12 @@ test.describe('incidents', () => {
       await harness.createVerdicts([{ verdict: 'low_priority', address: '8.8.8.8' }])
       await incidents.goto()
 
-      await incidents.quieted.getByRole('checkbox').check()
+      // The switch follows the address, which changes a moment after the click: wait for it
+      // instead of reading it at once, as check() does.
+      await incidents.quieted.getByRole('checkbox').click()
 
       await expect(page).toHaveURL(/quieted=1/)
+      await expect(incidents.quieted.getByRole('checkbox')).toBeChecked()
       await expect(incidents.cards).toHaveCount(3)
       await expect(
         incidents.cards.filter({ hasText: '8.8.8.8' }).getByTestId('verdict'),
