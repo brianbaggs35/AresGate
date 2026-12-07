@@ -295,7 +295,10 @@ class TestRunningAgainstWazuh:
     def test_some_unreadable_hits_among_good_ones_are_just_skipped(
         self, session: Session, settings: Settings, engine: Engine, serve: Serve
     ) -> None:
-        reply = {"hits": {"hits": [hit(_id="a"), "nonsense", {"_id": "b"}]}}
+        # Raised an hour ago by the real clock: the collector keeps only alerts of the last days.
+        raised = (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
+        recent = {**with_source(timestamp=raised), "_id": "a"}
+        reply = {"hits": {"hits": [recent, "nonsense", {"_id": "b"}]}}
         certificate = make_certificate()
         connect(session, settings, serve(answering(reply), certificate).url, certificate)
 

@@ -301,7 +301,9 @@ class TestRunningAgainstWazuh:
     def test_a_row_that_isnt_an_agent_is_skipped_among_good_ones(
         self, session: Session, settings: Settings, engine: Engine, serve: Serve
     ) -> None:
-        rows = ["nonsense", {"name": "no id"}, agent(), agent(id="000")]
+        # Seen an hour ago by the real clock: the collector keeps only agents of the last days.
+        seen = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+        rows = ["nonsense", {"name": "no id"}, agent(lastKeepAlive=seen), agent(id="000")]
         certificate = make_certificate()
         connect(session, settings, serve(listing(rows), certificate).url, certificate)
 
