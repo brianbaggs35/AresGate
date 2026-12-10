@@ -4,6 +4,13 @@ Every release's notes are here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.2.3
+
+### Changed
+
+- **Python packages are up to date.** The Anthropic, OpenAI, Ollama, FastAPI, LangGraph, SQLAlchemy,
+  httpx and pydantic-settings libraries, and the coverage tool, moved to their latest releases.
+
 ## 0.2.2
 
 ### Changed
