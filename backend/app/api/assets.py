@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from pydantic import AwareDatetime, BaseModel, Field
 
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
-from app.api.deps import Db, SignedIn, record_audit, signed_in
+from app.api.deps import Db, KeptInventory, SignedIn, record_audit, signed_in
 from app.assets import detail, inventory, search
 from app.assets import profile as profiles
 from app.assets.detail import Reading
-from app.assets.inventory import Asset, Inventory, Listing
+from app.assets.inventory import Asset, Listing
 from app.assets.search import Sort
 from app.audit import Action, Outcome
 from app.devices import ways
@@ -325,7 +325,7 @@ def _out(found: inventory.Inventory, page: search.Page) -> AssetsOut:
 
 @router.get("")
 def list_assets(
-    db: Db,
+    found: KeptInventory,
     q: Annotated[
         str,
         Query(
@@ -361,7 +361,6 @@ def list_assets(
 ) -> AssetsOut:
     """The assets that match, the ones listed most recently first unless asked for another
     order."""
-    found: Inventory = inventory.load(db, utcnow())
     query = search.Query(
         text=q,
         status=state,
@@ -760,10 +759,10 @@ def unclassify_asset(
 
 
 @router.get("/{key}", responses={404: {"description": "There is no asset with that key."}})
-def get_asset(key: AssetKey, db: Db) -> AssetDetailOut:
+def get_asset(key: AssetKey, db: Db, everything: KeptInventory) -> AssetDetailOut:
     """One asset's page: what the connected programs and AresGate's own records say of it. An
     asset on the Internet side has no page, as it is not on the list."""
-    found = detail.load(db, key, utcnow())
+    found = detail.load(db, key, utcnow(), everything)
     if found is None:
         raise HTTPException(status_code=404, detail="There is no asset with that key.")
     return _detail_out(found)

@@ -23,9 +23,9 @@ from typing import Final, Literal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from app.assets import detail, inventory
+from app.assets import detail
 from app.assets.detail import EventSeen, PortSeen, Standing
-from app.assets.inventory import Asset
+from app.assets.inventory import Asset, Inventory
 from app.intel import overrides
 from app.intel import store as intel_store
 from app.models import AddressName, Event, Incident, IncidentFamily
@@ -86,6 +86,16 @@ class Device:
     incidents: Flagged | None
     # What threat intelligence kept of it, for one on the Internet side.
     standing: Standing | None
+
+
+@dataclass(frozen=True)
+class Week:
+    """What the last week says of every address, which is the costly part of a list of devices:
+    each address's events, whether any side was cut at ``MOST``, and the incidents it is in."""
+
+    tallies: dict[Address, Tally]
+    capped: bool
+    flags: dict[Address, Flagged]
 
 
 @dataclass(frozen=True)
@@ -326,6 +336,13 @@ def _key(sort: Sort, address: Address, tally: Tally) -> tuple[float, ...]:
     return (-tally.last_seen_at.timestamp(), -tally.events, *by_address)
 
 
+def read_week(db: Session, now: datetime) -> Week:
+    """Reads the week up to ``now``, for ``search`` to take as many pages from as it is asked."""
+    since = now - WEEK
+    tallies, capped = _tallies(db, since)
+    return Week(tallies=tallies, capped=capped, flags=_flagged(db, since))
+
+
 def search(
     db: Session,
     now: datetime,
@@ -337,14 +354,14 @@ def search(
     sort: Sort = "recent",
     limit: int = 50,
     offset: int = 0,
+    everything: Inventory,
+    week: Week,
 ) -> Devices:
-    """The devices that match, in the order asked for."""
+    """The devices that match, in the order asked for, among the assets of ``everything`` and the
+    addresses of ``week``."""
     since = now - WEEK
-    tallies, capped = _tallies(db, since)
-    assets = {
-        address: asset for asset in inventory.load(db, now).assets for address in asset.addresses
-    }
-    flags = _flagged(db, since)
+    tallies, capped, flags = week.tallies, week.capped, week.flags
+    assets = {address: asset for asset in everything.assets for address in asset.addresses}
     words = text.lower().split()
     names = _names(db) if words else {}
     found = [
@@ -448,11 +465,12 @@ def _incidents(db: Session, address: Address) -> tuple[Involved, ...]:
     )
 
 
-def load(db: Session, address: Address, now: datetime) -> Detail | None:
+def load(db: Session, address: Address, now: datetime, everything: Inventory) -> Detail | None:
     """The page of one device as of ``now``, or none when nothing is known of the address: it is in
-    no event of the week, no incident, and not an asset."""
+    no event of the week, no incident, and not an asset. ``everything`` is the inventory when the
+    caller has one it read a moment ago."""
     since = now - WEEK
-    assets = {known: asset for asset in inventory.load(db, now).assets for known in asset.addresses}
+    assets = {known: asset for asset in everything.assets for known in asset.addresses}
     seen = db.execute(
         select(
             func.count().filter(Event.dst_address == address),

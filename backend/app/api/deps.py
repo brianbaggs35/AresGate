@@ -9,14 +9,45 @@ from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.answers import AnswerCache
+from app.assets import inventory
+from app.assets.inventory import Inventory
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.devices import seen
 from app.models import User, UserSession, utcnow
 from app.security import sessions
 from app.security.origins import is_own_origin
 
 Db = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+# How long the inventory a request reads is used by the next ones.
+INVENTORY_SECONDS = 60.0
+
+
+def kept_inventory(request: Request, db: Db) -> Inventory:
+    """Every asset, as the last request within the minute read them, or read now. Building it takes
+    every device the network has had and a second or more with thousands of them, which a page of
+    thirty should not wait for. The programs list devices once a minute and a device is online
+    for ten after it is listed, so a minute changes nothing a page shows, and a change the owner
+    makes is seen by the next request."""
+    cache: AnswerCache = request.app.state.answers
+    return cache.keep("inventory", db, lambda: inventory.load(db, utcnow()), INVENTORY_SECONDS)
+
+
+KeptInventory = Annotated[Inventory, Depends(kept_inventory)]
+
+
+def kept_week(request: Request, db: Db) -> seen.Week:
+    """What the last week's events say of every address, as the last request within the minute
+    read it, or read now. Counting the events of thousands of addresses is what a page of thirty
+    devices should not wait for, and the page asks again every thirty seconds."""
+    cache: AnswerCache = request.app.state.answers
+    return cache.keep("week", db, lambda: seen.read_week(db, utcnow()), INVENTORY_SECONDS)
+
+
+KeptWeek = Annotated[seen.Week, Depends(kept_week)]
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

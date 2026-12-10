@@ -195,10 +195,9 @@ class Detail:
     verdicts: tuple[VerdictSeen, ...]
 
 
-def load(db: Session, key: str, now: datetime) -> Detail | None:
-    """The page of one asset as of ``now``, or none when no asset on the list has that key: it is
-    not one, or it is on the Internet side and so left out of the list."""
-    found = inventory.load(db, now)
+def load(db: Session, key: str, now: datetime, found: inventory.Inventory) -> Detail | None:
+    """The page of one asset as of ``now``, or none when no asset of the inventory ``found`` has
+    that key: it is not one, or it is on the Internet side and so left out of the list."""
     asset = next((item for item in found.assets if key in item.keys), None)
     if asset is None:
         return None

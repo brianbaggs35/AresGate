@@ -13,6 +13,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -49,7 +50,7 @@ class Answer:
 class _Kept:
     stamp: int | None
     born: float
-    answer: Answer
+    value: Any
 
 
 def etag_of(body: bytes) -> str:
@@ -75,15 +76,28 @@ class AnswerCache:
         with self._guard:
             return self._locks.setdefault(name, threading.Lock())
 
-    def fetch(self, name: str, db: Session, build: Callable[[], bytes]) -> Answer:
+    def keep[T](
+        self, name: str, db: Session, build: Callable[[], T], seconds: float | None = None
+    ) -> T:
+        """What ``build`` makes, kept like an answer is: used while it is fresh and built under the
+        current stamp, and built again otherwise. It is for what several answers are made from, so
+        what it returns must not be changed by whoever gets it. ``seconds`` says how long it is
+        fresh when that is not as long as an answer is."""
+        fresh = self.seconds if seconds is None else seconds
         # Read before the build, so a change that lands while it runs leaves the stamp behind.
         stamp = current_stamp(db)
         with self._lock(name):
             kept = self._kept.get(name)
-            if kept and kept.stamp == stamp and self._clock() - kept.born < self.seconds:
-                return kept.answer
+            if kept and kept.stamp == stamp and self._clock() - kept.born < fresh:
+                return cast("T", kept.value)
             born = self._clock()
+            value = build()
+            self._kept[name] = _Kept(stamp, born, value)
+            return value
+
+    def fetch(self, name: str, db: Session, build: Callable[[], bytes]) -> Answer:
+        def answer() -> Answer:
             body = build()
-            answer = Answer(body, etag_of(body))
-            self._kept[name] = _Kept(stamp, born, answer)
-            return answer
+            return Answer(body, etag_of(body))
+
+        return self.keep(name, db, answer)

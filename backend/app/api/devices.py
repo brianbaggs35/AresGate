@@ -20,7 +20,7 @@ from app.api.assets import (
     standing_out,
 )
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
-from app.api.deps import Db, signed_in
+from app.api.deps import Db, KeptInventory, KeptWeek, signed_in
 from app.assets import profile as profiles
 from app.assets.inventory import Asset
 from app.devices import seen
@@ -184,6 +184,8 @@ def _device(item: seen.Device) -> DeviceOut:
 @router.get("")
 def list_devices(
     db: Db,
+    everything: KeptInventory,
+    week: KeptWeek,
     q: Annotated[
         str,
         Query(
@@ -216,6 +218,8 @@ def list_devices(
         sort=sort,
         limit=limit,
         offset=offset,
+        everything=everything,
+        week=week,
     )
     return DevicesOut(
         items=[_device(item) for item in found.items],
@@ -275,9 +279,10 @@ def get_device(
         str, Path(max_length=45, description="An IPv4 or IPv6 address, such as 192.168.1.20.")
     ],
     db: Db,
+    everything: KeptInventory,
 ) -> DeviceDetailOut:
     """What one address did over the last week."""
-    found = seen.load(db, _address(address), utcnow())
+    found = seen.load(db, _address(address), utcnow(), everything)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no device with that address.")
     mine = {str(found.device.address)}
