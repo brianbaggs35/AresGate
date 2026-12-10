@@ -1186,7 +1186,7 @@ def _detail(db: Db, incident: Incident, everything: inventory.Inventory) -> Inci
             for each in coverage.missing(db)
         ],
         path=drawn,
-        through=_through(db, incident, seen, drawn, everything),
+        through=_through(incident, seen, drawn, everything),
         vulnerabilities=_vulnerabilities(db, seen),
     )
 
@@ -1275,7 +1275,6 @@ def _path(
 
 
 def _through(
-    db: Db,
     incident: Incident,
     seen: list[IncidentSignal],
     drawn: PathOut | None,
