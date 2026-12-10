@@ -203,7 +203,7 @@ def test_each_hour_is_the_rise_in_what_ntopng_counted(session: Session, settings
     now = utcnow()
     base = record_traffic(session, settings, now)
 
-    found = detail.load(session, key_of(session, "laptop"), now)
+    found = detail.load(session, key_of(session, "laptop"), now, inventory.load(session, now))
 
     assert found is not None
     traffic = found.traffic

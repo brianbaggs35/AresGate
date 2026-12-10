@@ -10,6 +10,14 @@ Every release's notes are here, newest first. The format follows
 
 - **Python packages are up to date.** The Anthropic, OpenAI, Ollama, FastAPI, LangGraph, SQLAlchemy,
   httpx and pydantic-settings libraries, and the coverage tool, moved to their latest releases.
+- **Pages with thousands of devices open faster.** The Assets and Devices pages, a device's page,
+  an incident's page and the downloads of the two lists used to read every device the network has
+  ever had, and count a week of events for every address, each time they were asked, to show a
+  page of thirty. They now share one read, kept for a minute and dropped the moment you change
+  something, since the programs list devices once a minute anyway. With 9,000 devices and a
+  million and a half events the Devices page's answer came down from about 1.4 seconds to under
+  a tenth of one, and the Assets page's from about 1.2 seconds to a few hundredths. Both pages still
+  ask for thirty at a time and load the next thirty when you ask.
 
 ## 0.2.2
 

@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, IPvAnyAddress
 
 from app import exporting
 from app.api import alerts, assets, devices, incidents
-from app.api.deps import Db, SignedIn, record_audit, signed_in
+from app.api.deps import Db, KeptInventory, KeptWeek, SignedIn, record_audit, signed_in
 from app.assets.search import Sort as AssetSort
 from app.audit import Action, Outcome
 from app.devices.seen import Direction, Scope
@@ -201,6 +201,8 @@ def _device_row(item: devices.DeviceOut) -> Row:
 @router.get("/devices/export")
 def export_devices(
     db: Db,
+    everything: KeptInventory,
+    week: KeptWeek,
     by: By,
     format: Annotated[Format, Query()] = "csv",
     q: Annotated[str, Query(max_length=devices.MAX_SEARCH)] = "",
@@ -216,6 +218,8 @@ def export_devices(
     def fetch(offset: int, count: int) -> tuple[list[devices.DeviceOut], int]:
         page = devices.list_devices(
             db,
+            everything,
+            week,
             q=q,
             scope=scope,
             direction=direction,
@@ -269,6 +273,7 @@ def _asset_row(item: assets.AssetOut) -> Row:
 @router.get("/assets/export")
 def export_assets(
     db: Db,
+    everything: KeptInventory,
     by: By,
     format: Annotated[Format, Query()] = "csv",
     q: Annotated[str, Query(max_length=assets.MAX_SEARCH)] = "",
@@ -286,7 +291,7 @@ def export_assets(
 
     def fetch(offset: int, count: int) -> tuple[list[assets.AssetOut], int]:
         page = assets.list_assets(
-            db,
+            everything,
             q=q,
             state=state,
             source=source,

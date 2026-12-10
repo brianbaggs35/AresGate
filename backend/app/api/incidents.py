@@ -27,7 +27,7 @@ from app.api.assets import AssetOut, asset_out
 from app.api.captures import PacketOut, ProtocolOut
 from app.api.conversations import ConversationsOut
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
-from app.api.deps import Db, SignedIn, record_audit, signed_in
+from app.api.deps import Db, KeptInventory, SignedIn, record_audit, signed_in
 from app.api.verdicts import Note
 from app.api.wire import WireOut
 from app.assets import inventory
@@ -1126,7 +1126,7 @@ def brief_of(family: IncidentFamily, incidents: int) -> FamilyBrief:
     )
 
 
-def _detail(db: Db, incident: Incident) -> IncidentDetail:
+def _detail(db: Db, incident: Incident, everything: inventory.Inventory) -> IncidentDetail:
     done = response.of(db, [incident])[incident.id]
     read = db.get(AiTriage, incident.id)
     judging = _judging(db)
@@ -1186,7 +1186,7 @@ def _detail(db: Db, incident: Incident) -> IncidentDetail:
             for each in coverage.missing(db)
         ],
         path=drawn,
-        through=_through(db, incident, seen, drawn),
+        through=_through(db, incident, seen, drawn, everything),
         vulnerabilities=_vulnerabilities(db, seen),
     )
 
@@ -1275,12 +1275,16 @@ def _path(
 
 
 def _through(
-    db: Db, incident: Incident, seen: list[IncidentSignal], drawn: PathOut | None
+    db: Db,
+    incident: Incident,
+    seen: list[IncidentSignal],
+    drawn: PathOut | None,
+    everything: inventory.Inventory,
 ) -> list[ThroughOut]:
     stops = through.build(
         incident,
         seen,
-        inventory.load(db, utcnow()).assets,
+        everything.assets,
         outbound=drawn is not None and drawn.direction == "outbound",
     )
     return [
@@ -1586,9 +1590,9 @@ def take_back_change(
 
 
 @router.get("/{incident_id}")
-def get_incident(incident_id: IncidentId, db: Db) -> IncidentDetail:
+def get_incident(incident_id: IncidentId, db: Db, everything: KeptInventory) -> IncidentDetail:
     """One incident with the reasons for its confidence, its timeline and the devices in it."""
-    detail = _detail(db, _found(db, incident_id))
+    detail = _detail(db, _found(db, incident_id), everything)
     # What was asked of the resolver about its addresses is kept.
     db.commit()
     return detail
@@ -1649,6 +1653,7 @@ def set_status(
     auth: Annotated[SignedIn, Depends(signed_in)],
     request: Request,
     db: Db,
+    everything: KeptInventory,
 ) -> IncidentDetail:
     """Says what is being done about an incident. A resolved incident is over: a signal that
     comes later starts another. One that is dismissed keeps taking signals, quietly."""
@@ -1665,7 +1670,7 @@ def set_status(
         incident.status = body.status
         incident.status_changed_at = utcnow()
         db.commit()
-    return _detail(db, incident)
+    return _detail(db, incident, everything)
 
 
 class TriageOut(BaseModel):
@@ -1685,6 +1690,7 @@ def read_incident(
     request: Request,
     db: Db,
     context: AiContext,
+    everything: KeptInventory,
 ) -> TriageOut:
     """Has the AI read the incident now, and keeps what it made of it (one reading for each
     incident, the latest). Asks the chosen provider, which sees what Settings > AI allows, and
@@ -1705,5 +1711,5 @@ def read_incident(
     return TriageOut(
         ok=read is not None,
         reason=None if read else cast(triage.NotRead, outcome).reason,
-        incident=_detail(db, incident),
+        incident=_detail(db, incident, everything),
     )
