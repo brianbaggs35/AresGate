@@ -10,6 +10,9 @@ Every release's notes are here, newest first. The format follows
 
 - **Python packages are up to date.** The Anthropic, OpenAI, Ollama, FastAPI, LangGraph, SQLAlchemy,
   httpx and pydantic-settings libraries, and the coverage tool, moved to their latest releases.
+- **The GitHub Actions the workflows use are up to date.** setup-uv, setup-node, the CodeQL
+  actions and the SonarQube scan action moved to their latest releases, each still pinned by its
+  full commit.
 - **Pages with thousands of devices open faster.** The Assets and Devices pages, a device's page,
   an incident's page and the downloads of the two lists used to read every device the network has
   ever had, and count a week of events for every address, each time they were asked, to show a
