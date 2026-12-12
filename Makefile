@@ -221,7 +221,7 @@ format: ## Auto-format backend and frontend code
 	$(FRONTEND) npm run lint -- --fix && npm run format
 
 audit: ## Check dependencies for known vulnerabilities (the frontend fails on critical, as CI does)
-	$(BACKEND) uv run pip-audit
+	$(BACKEND) uv run pip-audit --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 	$(FRONTEND) npm audit --audit-level=critical
 
 scan: scan-source scan-image ## Scan the code and the built image with Trivy

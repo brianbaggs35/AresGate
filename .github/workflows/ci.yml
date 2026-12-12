@@ -71,8 +71,12 @@ jobs:
       - name: Bandit
         run: bandit -c pyproject.toml -r app e2e migrations
 
+      # orjson 3.13.0, the newest release, has four advisories with no fixed version yet. It
+      # is only pulled in by langsmith and langgraph-sdk, whose orjson code never runs here
+      # (tracing is off and the LangGraph server client is unused). Drop the ignores, here
+      # and in the Makefile's audit target, once a release fixes them.
       - name: Dependency audit
-        run: pip-audit
+        run: pip-audit --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
       - name: Migrations on Postgres 18
         env:
