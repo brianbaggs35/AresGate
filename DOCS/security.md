@@ -268,6 +268,10 @@ Every pull request must pass:
 - **Trivy** on the source (dependencies, leaked secrets, Dockerfile mistakes) and on the built
   image, failing on any high or critical finding that has a fix.
 - **pip-audit** and **npm audit** on the dependencies, and **bandit** on the Python code.
+  pip-audit ignores four orjson advisories (PYSEC-2026-4403 to 4406) that have no fixed version
+  yet: orjson is only used by LangSmith's tracing, which is switched off, and LangGraph's server
+  client, which is unused. The ignores are in `.github/workflows/ci.yml` and the Makefile's
+  `audit` target, and go once orjson releases a fix.
 - **zizmor** on the workflow files, which are also pinned: every action is referenced by its
   full commit, never by a tag that could move.
 - The tests (pytest, Vitest and Playwright, including accessibility checks), pyright in strict

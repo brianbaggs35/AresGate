@@ -6,6 +6,14 @@ Every release's notes are here, newest first. The format follows
 
 ## 0.2.3
 
+### Fixed
+
+- **The dependency audit passes again.** It reported four advisories in orjson 3.13.0, the
+  newest release, and none of them has a fixed version yet. orjson reaches AresGate only through
+  LangSmith's tracing, which AresGate switches off, and LangGraph's client for a LangGraph
+  server, which it never uses, so the four are ignored by name in CI and `make audit` until
+  orjson releases a fix. Any other finding still fails the build.
+
 ### Changed
 
 - **Python packages are up to date.** The Anthropic, OpenAI, Ollama, FastAPI, LangGraph, SQLAlchemy,
