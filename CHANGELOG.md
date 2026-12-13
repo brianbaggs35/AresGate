@@ -15,6 +15,10 @@ Every release's notes are here, newest first. The format follows
   packages (Vuetify 4.4, Vite, ESLint, Playwright and more) and the uv version the Dockerfile builds
   with moved to their latest releases. TypeScript stays on 6.0.3. LangSmith now uses meteorjson in
   place of orjson, so orjson is no longer part of the image.
+- **The backend tests have more time in CI.** FastAPI 0.168 takes about 40 percent longer to
+  build the routes a test overrides a dependency of, which every API test does, so the whole
+  suite no longer fits in fifteen minutes on a busy runner. The job's limit is now thirty minutes.
+  The API itself, which overrides nothing, is not slower.
 - **Passkeys of a kind the server doesn't offer** are still refused when you add them, but the
   audit log now records the reason as a bad response, because the passkey library turns them away
   before AresGate looks.
