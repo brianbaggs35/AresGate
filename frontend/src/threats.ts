@@ -37,14 +37,15 @@ export const LANE: Readonly<Record<Lane, LaneLook>> = {
     plural: 'Threats',
     color: 'error',
     icon: ShieldAlert,
-    meaning: 'Highly likely to be a real attack. Look at these first.',
+    meaning: 'Highly likely to be a real attack, the likeliest first. Look at these first.',
   },
   suspect: {
     label: 'Suspect',
     plural: 'Suspects',
     color: 'warning',
     icon: Eye,
-    meaning: 'Could be real, but AresGate is not sure enough to call it a threat. Worth a look.',
+    meaning:
+      'Could be real, but AresGate is not sure enough to call it a threat, the likeliest first. Worth a look.',
   },
   background: {
     label: 'Background',

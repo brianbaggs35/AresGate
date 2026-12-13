@@ -18,6 +18,17 @@ const ATTACK: IncidentRequest = {
   device_name: 'nas',
 }
 
+/** The rules alone are sure of this one: two programs, a ban and a critical severity. But nothing
+ * got in, so it is a lesser threat than a chain of stages that did. */
+const LOUD_SCAN: IncidentRequest = {
+  address: '9.9.9.9',
+  severity: 'critical',
+  programs: ['wazuh', 'opnsense'],
+  signals: 6,
+  ban: true,
+  minutes_ago: 20,
+}
+
 /** A bot that swept the network in waves, as all of the internet does all day. */
 const SWEEP: IncidentRequest = {
   address: BOT,
@@ -87,6 +98,20 @@ test.describe('the threats page', () => {
     await expect(where.getByTestId('stage-trail')).toBeVisible()
     await expect(where.getByTestId('stage-foothold')).toBeVisible()
     await expect(where.getByTestId('where-why').first()).toBeVisible()
+  })
+
+  test('puts the attack that got in before one the rules rate more serious', async ({
+    harness,
+    threats,
+  }) => {
+    await harness.createIncidents([LOUD_SCAN, { ...ATTACK, severity: 'high' }])
+
+    await threats.goto()
+
+    await expect(threats.count('threat')).toHaveText('2')
+    await expect(threats.cards).toHaveCount(2)
+    await expect(threats.cards.first()).toContainText(ATTACKER)
+    await expect(threats.cards.nth(1)).toContainText(LOUD_SCAN.address as string)
   })
 
   test('counts what two programs both said once, and says where the reports went', async ({

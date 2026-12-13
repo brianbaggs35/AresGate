@@ -101,7 +101,7 @@ async function load(quiet = false) {
             fetchIncidents({
               lanes: [shown],
               q: `since:${found.window.start}`,
-              order: 'priority',
+              order: 'likely',
               limit: PAGE,
             }),
           )
@@ -132,7 +132,7 @@ async function more() {
       fetchIncidents({
         lanes: [lane.value],
         q: `since:${info.window.start}`,
-        order: 'priority',
+        order: 'likely',
         limit: PAGE,
         offset: items.value.length,
       }),

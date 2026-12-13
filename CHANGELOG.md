@@ -19,6 +19,18 @@ Every release's notes are here, newest first. The format follows
   build the routes a test overrides a dependency of, which every API test does, so the whole
   suite no longer fits in fifteen minutes on a busy runner. The job's limit is now thirty minutes.
   The API itself, which overrides nothing, is not slower.
+- **The AI weighs everything AresGate knows before it classifies an incident.** It is now told of
+  the earlier incidents about the same internet addresses or names (in the last 90 days, with
+  what you called each, what the AI read it as and where it stands), and of what VirusTotal and
+  AlienVault OTX say of the domains a client asked for, looked up or saw on a certificate, as well
+  as of the addresses. Its first reading of an incident waits, for ten minutes at the most, while
+  a connected threat-intelligence service still has to answer about one of its addresses, so what
+  it decides (including a false positive it clears on its own) is decided with the services'
+  words, and an incident read before a service reported is read again when one does.
+- **Threats shows what is most likely a real attack first.** Inside Threats and Suspects the
+  incidents come in the order of how likely each is to be real (your threat verdicts, then attacks
+  that got in and what an AI is sure of, then the rules' own confidence) and not the most
+  serious first. The Incidents API has the same order as `order=likely`.
 - **Passkeys of a kind the server doesn't offer** are still refused when you add them, but the
   audit log now records the reason as a bad response, because the passkey library turns them away
   before AresGate looks.

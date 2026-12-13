@@ -127,14 +127,14 @@ describe('ThreatsView', () => {
     expect(wrapper.find('[data-test="threats-loading"]').exists()).toBe(true)
   })
 
-  it('asks for the last 24 hours, and the threats, the surest first', async () => {
+  it('asks for the last 24 hours, and the threats, the most likely to be real first', async () => {
     const { fetchOverview, fetchIncidents } = await open()
 
     expect(fetchOverview).toHaveBeenCalledWith('24h')
     expect(fetchIncidents).toHaveBeenCalledWith({
       lanes: ['threat'],
       q: `since:${overview().window.start}`,
-      order: 'priority',
+      order: 'likely',
       limit: 20,
     })
   })
