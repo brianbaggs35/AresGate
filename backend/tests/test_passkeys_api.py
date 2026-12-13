@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from fido2.server import Fido2Server
 from fido2.utils import websafe_decode, websafe_encode
 from fido2.webauthn import AttestedCredentialData
 from httpx2 import Response
@@ -236,6 +237,25 @@ def test_a_kind_of_key_the_server_doesnt_offer_is_refused(
     assert stored(session) == []
     [event] = audit_events(session, Action.PASSKEY_ADDED)
     assert event.outcome == Outcome.FAILURE.value
+    assert event.detail == {"reason": "bad_response"}
+
+
+def test_an_answer_without_a_key_is_refused(
+    client: TestClient, csrf_token: str, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Nothing:
+        credential_data = None
+
+    def complete(*_args: object) -> Nothing:
+        return Nothing()
+
+    monkeypatch.setattr(Fido2Server, "register_complete", complete)
+
+    response = add(client, csrf_token, SoftAuthenticator())
+
+    assert response.status_code == 422
+    assert stored(session) == []
+    [event] = audit_events(session, Action.PASSKEY_ADDED)
     assert event.detail == {"reason": "unsupported_key"}
 
 

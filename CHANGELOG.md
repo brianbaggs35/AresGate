@@ -10,6 +10,14 @@ Every release's notes are here, newest first. The format follows
 
 - **The version is 0.2.4.** The backend, the web app, the quick start and the lock files all say
   so. The notes for the changes that follow in this release are added below.
+- **Every package is up to date again, except TypeScript.** The Python packages (the Anthropic,
+  OpenAI, FastAPI, LangGraph, cryptography, fido2 and psycopg libraries among them), the web app's
+  packages (Vuetify 4.4, Vite, ESLint, Playwright and more) and the uv version the Dockerfile builds
+  with moved to their latest releases. TypeScript stays on 6.0.3. LangSmith now uses meteorjson in
+  place of orjson, so orjson is no longer part of the image.
+- **Passkeys of a kind the server doesn't offer** are still refused when you add them, but the
+  audit log now records the reason as a bad response, because the passkey library turns them away
+  before AresGate looks.
 
 ## 0.2.3
 
