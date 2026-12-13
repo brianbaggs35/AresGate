@@ -11,7 +11,9 @@ from app.nvd import lookup, store
 from tests.nvd_body import LOG4SHELL
 from tests.test_incidents_search import incident as make_incident
 
-NOW = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
+# The loops read the real clock and keep to incidents of the last 30 days, so a fixed date would
+# fall out of that window; the moment the tests start is always inside it.
+NOW = datetime.now(UTC).replace(microsecond=0)
 _events = itertools.count(9_000_000)
 
 
