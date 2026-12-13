@@ -799,8 +799,11 @@ export interface IncidentQuery {
   family?: number
   limit?: number
   offset?: number
-  /** `priority` puts the most serious and surest first; the default is the most recent. */
-  order?: 'recent' | 'priority'
+  /**
+   * `priority` puts the most serious and surest first, `likely` the ones most likely to be a real
+   * attack; the default is the most recent.
+   */
+  order?: 'recent' | 'priority' | 'likely'
 }
 
 /** The incidents that match, the ones going most recently first unless asked for the most serious. */

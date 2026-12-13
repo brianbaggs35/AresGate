@@ -27,14 +27,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.ai import brief, clearing, gateway, service
+from app.ai import brief, clearing, gateway, known, service
 from app.ai.gateway import Answer, Context, Question, Unavailable
 from app.ai.redaction import Redactor
 from app.assets import profile
 from app.events.event import Severity
 from app.incidents import attention, conversations, filters, insights, occurrences, queries, wire
 from app.incidents.verdicts import MUTING
-from app.intel import greynoise, otx, overrides, virustotal
+from app.intel import greynoise, otx, overrides, virustotal, waiting
 from app.intel import store as intel_store
 from app.models import (
     CLASSES,
@@ -130,6 +130,21 @@ One it classes benign is a known researcher or search engine. An address it has 
 little, because an attack aimed at one network alone shows on none of its sensors. Its word that \
 an address is benign or a business service is not proof that what the address did to this home \
 was harmless: weigh it with what the device did.
+
+Where earlier incidents about the same internet addresses or names are given, weigh how they \
+ended, because that is what the owner and AresGate already learned. An address the owner called \
+not suspicious or low priority before is probably what it was then, unless this incident differs \
+in what was done; one that came back after an earlier incident was taken up as a threat, or that \
+the AI read as an attack or a compromise, is a repeat and deserves more attention. Several earlier \
+incidents that were read as scanning say it is one of the many scanners. The same address or name \
+does not make this incident the same: judge what was done this time first, then let the history \
+move your confidence. Where VirusTotal or OTX is given for a name (a domain asked for, looked up \
+or shown on a certificate), weigh it as you weigh it for an address: a name that engines flag, or \
+that a pulse ties to malware, is a real lead, and a name nobody reported says little.
+
+Before you call an incident nothing or suspicious, use everything you were given: the services' \
+words on every address and name, the history, what the owner ruled and what the device is. Say in \
+the story which of them decided it.
 
 Where the National Vulnerability Database is given for a CVE the incident names, its CVSS score \
 rates how bad the vulnerability is in general, not how bad this attack was. A CVE on CISA's \
@@ -285,16 +300,21 @@ def prompt_for(db: Session, incident: Incident, redactor: Redactor) -> str:
         lines += [
             f"- {redactor.text(str(reason.get('text', '')), 200)}" for reason in incident.reasons
         ]
+    now = utcnow()
+    seen = queries.signals(db, incident)
+    found = occurrences.group(seen)
+    on_the_wire = wire.of(found, now)
+    names = known.names_of(on_the_wire)
     lines += _device_lines(db, incident, redactor)
     lines += _reputation_lines(db, incident, redactor)
-    seen = queries.signals(db, incident)
+    lines += _name_lines(db, names)
+    lines += known.earlier_lines(db, incident, names, redactor, now)
     lines += _vulnerability_lines(db, seen, redactor)
     lines += _lesson_lines(db, redactor)
-    found = occurrences.group(seen)
     lines.append(redactor.evidence("signals, oldest first", _timeline(found)))
     if told := _told_lines(found):
         lines.append(redactor.evidence("What the programs said of the traffic", told))
-    if said := wire.prompt_lines(wire.of(found, utcnow())):
+    if said := wire.prompt_lines(on_the_wire):
         lines.append(redactor.evidence("What was said on the wire", said))
     return "\n".join(lines)
 
@@ -421,6 +441,23 @@ def _reputation_lines(db: Session, incident: Incident, redactor: Redactor) -> li
     return lines
 
 
+def _name_lines(db: Session, names: list[str]) -> list[str]:
+    """What VirusTotal and AlienVault OTX say of the names the incident's wire evidence holds, if
+    they say anything of any of them. A name is on the internet and shown as it is."""
+    lines: list[str] = []
+    reports = known.named_answers(db, virustotal.PROVIDER, names)
+    pulses = known.named_answers(db, otx.PROVIDER, names)
+    if reports:
+        lines += ["What VirusTotal says of the names involved:"] + [
+            f"- {_reputation(report, None)}" for report in reports
+        ]
+    if pulses:
+        lines += ["What AlienVault OTX says of the names involved:"] + [
+            f"- {_pulses(report, None)}" for report in pulses
+        ]
+    return lines
+
+
 OTX_HEADING = (
     "What AlienVault OTX says of the internet addresses involved (community threat reports, "
     "called pulses; a pulse naming an address is a lead, not a verdict):"
@@ -448,16 +485,16 @@ def _ruling(ruling: IntelOverride, redactor: Redactor) -> str:
     return f"{redactor.address(ruling.subject)} is ruled {ruling.verdict} by the owner{why}"
 
 
-def _pulses(report: IntelSubject, redactor: Redactor) -> str:
+def _pulses(report: IntelSubject, redactor: Redactor | None) -> str:
     """One address's answer from AlienVault OTX, as the AI reads it: how many community threat
     reports name it, what they name it part of, and what OTX makes of that. An address no report
     names is said so, which is not the same as clean."""
-    shown = redactor.address(report.subject)
+    shown = _shown(report, redactor)
     if report.outcome != "reported" or report.malicious + report.suspicious == 0:
         return f"{shown}: no OTX pulse names it (that says little: OTX knows only what is shared)"
     said = {item["label"]: item["value"] for item in report.details}
     named = "; ".join(
-        f"{label.lower()} {redactor.text(said[label], 120)}"
+        f"{label.lower()} {_shown_text(redactor, said[label], 120)}"
         for label in (otx.MALWARE, otx.ADVERSARY, otx.TECHNIQUES)
         if label in said
     )
@@ -469,12 +506,23 @@ def _pulses(report: IntelSubject, redactor: Redactor) -> str:
     )
 
 
-def _reputation(report: IntelSubject, redactor: Redactor) -> str:
-    """One address's report, as the AI reads it: what the engines made of it, and who owns it."""
-    owner = redactor.text(report.owner, 60) if report.owner else "unknown owner"
+def _shown(report: IntelSubject, redactor: Redactor | None) -> str:
+    """What a report is about, as the AI reads it: an address through the redactor, a name as it
+    is (``redactor`` is None for a name)."""
+    return report.subject if redactor is None else redactor.address(report.subject)
+
+
+def _shown_text(redactor: Redactor | None, value: str, limit: int) -> str:
+    return value[:limit] if redactor is None else redactor.text(value, limit)
+
+
+def _reputation(report: IntelSubject, redactor: Redactor | None) -> str:
+    """One address's or name's report, as the AI reads it: what the engines made of it, and who
+    owns it."""
+    owner = _shown_text(redactor, report.owner, 60) if report.owner else "unknown owner"
     total = report.malicious + report.suspicious + report.harmless + report.undetected
     return (
-        f"{redactor.address(report.subject)}: {report.malicious} of {total} engines flag it "
+        f"{_shown(report, redactor)}: {report.malicious} of {total} engines flag it "
         f"as malicious and {report.suspicious} as suspicious; owner {owner}, "
         f"{report.country or 'unknown country'}; community score {report.reputation}; "
         f"analysed {report.analysed_at:%Y-%m-%d}"
@@ -674,6 +722,8 @@ POLICIES: Final[dict[str, Policy]] = {
 }
 # At most this many in one run, so a burst of new incidents is read steadily and not all at once.
 PER_RUN: Final = 5
+# How many more candidates than it has room for are looked at, since some wait for the services.
+LOOKAHEAD: Final = 45
 
 
 def plan(db: Session, now: datetime) -> list[int]:
@@ -715,9 +765,11 @@ def plan(db: Session, now: datetime) -> list[int]:
             AiTriage.read_at < now - PAUSE,
             AiTriage.signals_read * policy.growth <= Incident.signal_count,
         )
-        wanted = or_(unread, grown)
+        # Read again when a service has said something of one of its addresses since.
+        news = and_(AiTriage.read_at < now - PAUSE, waiting.arrived())
+        wanted = or_(unread, grown, news)
     candidates = (
-        select(Incident.id)
+        select(Incident, unread)
         .outerjoin(AiTriage, AiTriage.incident_id == Incident.id)
         .where(
             Incident.status.in_(("open", "investigating")),
@@ -728,6 +780,15 @@ def plan(db: Session, now: datetime) -> list[int]:
             ~skipped,
         )
         .order_by(Incident.severity.desc(), importance.rank().desc(), Incident.last_seen_at.desc())
-        .limit(room)
+        .limit(room + LOOKAHEAD)
     )
-    return list(db.scalars(candidates))
+    chosen_ids: list[int] = []
+    for incident, first in db.execute(candidates):
+        # A first reading waits for the services to say what they know, for a short while, so that
+        # what it decides is decided with all of it.
+        if first and waiting.held(db, incident, now, critical_from=attention.CLEARABLE_BELOW):
+            continue
+        chosen_ids.append(incident.id)
+        if len(chosen_ids) == room:
+            break
+    return chosen_ids

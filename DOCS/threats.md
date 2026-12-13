@@ -133,6 +133,43 @@ What decides the lane, in this order:
 Every incident's page has a **Where it stands** card that says its lane and each fact that put it
 there, one to a line, so you can check it and disagree.
 
+### What comes first on the Threats page
+
+Inside a lane the incidents come **most likely to be a real attack first**, not most serious first,
+because a critical alert that nothing followed is a smaller worry than a medium one that got in. In
+order: an incident you called a threat; one that is more than the rules say (an attack that went
+past looking around, one across two devices, or an AI that is sure it is an attack or a compromise);
+one an AI that is less sure thinks is an attack; one only the rules have a say about; and last one
+an AI judged to be background. Inside each of those the surer comes first (for an incident the AI
+thinks is an attack, the greater of its confidence and the rules'; for one it thinks is nothing, the
+lower), then the more serious, then the one that matters most to you, then the newest. The
+API offers the same order, `GET /incidents?order=likely`.
+
+### What the AI weighs before it decides
+
+An AI that reads an incident is given everything AresGate knows about it, and told to use all of
+it before it calls the incident nothing or serious:
+
+- what VirusTotal, AlienVault OTX and GreyNoise kept of every internet address involved, and what
+  VirusTotal and OTX kept of every name (a domain asked for in a handshake, in a web request or in a
+  lookup);
+- the **earlier incidents about the same internet addresses or names** in the last 90 days, newest
+  first, with how each ended: what you called it, what the AI read it as, and where it stands. An
+  address you called not suspicious several times is probably what it was; one that came back after
+  an attack is a repeat. Addresses on your own network are left out, since they are in many
+  incidents and say nothing of an attacker;
+- what you ruled of each address, the CVEs the incident names, what the device is, and the
+  decisions of the AI's you disagreed with.
+
+The services answer one address at a time, so an incident is often filed before they have said
+anything of it. **A first reading therefore waits for them**, for ten minutes at the most after the
+incident was filed, while a connected service that has not hit a limit of its own still has an
+address to answer about. A critical incident never waits, and neither does one whose lookups failed
+or whose services are paused. An incident that was read before a service reported on one of its
+addresses is **read again** when one does (at the usage levels that read an incident twice, and not
+within fifteen minutes of the last reading). With *Let the AI clear false positives* on automatic,
+that is what the AI's verdict is based on.
+
 ### Attacks across two devices
 
 An incident is about one address, so an attack that got into a device from the internet and then

@@ -6,13 +6,15 @@ from datetime import datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any, Final, Literal
 
-from sqlalchemy import ColumnElement, false, func, or_, select, true
+from sqlalchemy import ColumnElement, case, false, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.events.event import Severity
+from app.incidents import attention
 from app.incidents.verdicts import MUTING
 from app.models import INCIDENT_STATUSES, Device, DeviceAddress, Incident, IncidentSignal
-from app.threats import importance
+from app.threats import calls, importance
+from app.threats.settings import Tuning
 
 # How far either side of an incident the firewall's blocks of its address still count as part of
 # the picture: it often turns the address away before anything else notices it.
@@ -20,9 +22,10 @@ CONTEXT: Final = timedelta(hours=1)
 # What to search for to find the incidents no verdict has been given to.
 NO_VERDICT: Final = "none"
 
-# The order a search comes in: what was going on most recently, or what most needs a decision.
-Order = Literal["recent", "priority"]
-_ORDERINGS: Final[dict[Order, tuple[ColumnElement[Any], ...]]] = {
+# The order a search comes in: what was going on most recently, what is most serious, or what is
+# most likely to be a real attack.
+Order = Literal["recent", "priority", "likely"]
+_ORDERINGS: Final[dict[str, tuple[ColumnElement[Any], ...]]] = {
     "recent": (Incident.last_seen_at.desc(), Incident.id.desc()),
     "priority": (
         Incident.severity.desc(),
@@ -31,6 +34,45 @@ _ORDERINGS: Final[dict[Order, tuple[ColumnElement[Any], ...]]] = {
         Incident.id.desc(),
     ),
 }
+
+
+def likelihood(tuning: Tuning) -> tuple[ColumnElement[int], ColumnElement[int]]:
+    """How likely an incident is to be a real attack, as SQL: a tier and then a number to sort by
+    inside it. The tiers, highest first: the owner called it a threat; it is more than the rules
+    alone say (a chain, or an AI that is sure it is an attack or a compromise); an AI that is not
+    sure thinks it is one; nobody has said (the rules alone); an AI judged it background. Inside a
+    tier the number is how sure the rules are, or the AI where it thinks the incident is an
+    attack, and the lower of the two where it thinks it is nothing."""
+    kind = func.coalesce(Incident.ai_class, "")
+    sure = func.coalesce(Incident.ai_confidence, 0)
+    tier = case(
+        (func.coalesce(Incident.verdict, "") == "threat", 4),
+        (attention.escalated_clause(tuning), 3),
+        (kind.in_(calls.LOUD), 2),
+        (kind.in_(calls.QUIET), 0),
+        else_=1,
+    )
+    number = case(
+        (kind.in_(calls.LOUD), func.greatest(Incident.confidence, sure)),
+        (kind.in_(calls.QUIET), func.least(Incident.confidence, 100 - sure)),
+        else_=Incident.confidence,
+    )
+    return tier, number
+
+
+def ordering(order: Order, tuning: Tuning) -> tuple[ColumnElement[Any], ...]:
+    """The columns a search is ordered by."""
+    if order != "likely":
+        return _ORDERINGS[order]
+    tier, number = likelihood(tuning)
+    return (
+        tier.desc(),
+        number.desc(),
+        Incident.severity.desc(),
+        importance.rank().desc(),
+        Incident.last_seen_at.desc(),
+        Incident.id.desc(),
+    )
 
 
 @dataclass(frozen=True)
@@ -99,10 +141,12 @@ def search(
     limit: int,
     offset: int,
     order: Order = "recent",
+    tuning: Tuning | None = None,
 ) -> Page:
     """Incidents that meet the conditions (see ``conditions``), the ones that were going most
-    recently first, or the most serious and surest first. A verdict of none is the incidents the
-    owner has said nothing of."""
+    recently first, the most serious and surest first, or the most likely to be a real attack
+    first (see ``likelihood``; ``tuning`` is the owner's settings it needs). A verdict of none is
+    the incidents the owner has said nothing of."""
     quieted = (
         db.scalar(
             select(func.count()).select_from(Incident).where(*where, Incident.verdict.in_(MUTING))
@@ -112,7 +156,11 @@ def search(
     asked = _asked(where, verdicts)
     total = db.scalar(select(func.count()).select_from(Incident).where(*asked)) or 0
     found = db.scalars(
-        select(Incident).where(*asked).order_by(*_ORDERINGS[order]).limit(limit).offset(offset)
+        select(Incident)
+        .where(*asked)
+        .order_by(*ordering(order, tuning or Tuning()))
+        .limit(limit)
+        .offset(offset)
     ).all()
     return Page(total=total, incidents=list(found), facets=facets(db, asked), quieted=quieted)
 

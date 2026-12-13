@@ -1388,11 +1388,14 @@ def list_incidents(
     offset: Annotated[int, Query(ge=0)] = 0,
     order: Annotated[
         Order,
-        Query(description="recent: going most recently first. priority: most serious first."),
+        Query(
+            description="recent: going most recently first. priority: most serious first. "
+            "likely: most likely to be a real attack first."
+        ),
     ] = "recent",
 ) -> IncidentPage:
     """Incidents, the ones that were going most recently first unless asked for the most
-    serious and surest first."""
+    serious and surest first, or the ones most likely to be a real attack first."""
     asked = _ask(db, q, tz)
     judging = _judging(db)
     with asking.in_time(db):
@@ -1410,6 +1413,7 @@ def list_incidents(
             limit=limit,
             offset=offset,
             order=order,
+            tuning=judging.tuning,
         )
         counts = queries.counts(db, list(verdict or []))
     done = response.of(db, page.incidents)

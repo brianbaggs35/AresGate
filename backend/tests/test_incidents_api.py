@@ -145,6 +145,19 @@ class TestListing:
             ATTACKER,
         ]
 
+    def test_the_most_likely_to_be_real_can_come_first(
+        self, client: TestClient, csrf_token: str, session: Session, settings: Settings
+    ) -> None:
+        make(session, settings)
+        for found in session.scalars(select(Incident)):
+            found.verdict = "threat" if found.subject == OTHER_ATTACKER else None
+        session.commit()
+
+        assert [item["subject"] for item in listed(client, order="likely")] == [
+            OTHER_ATTACKER,
+            ATTACKER,
+        ]
+
     def test_each_says_what_it_is(
         self, client: TestClient, csrf_token: str, session: Session, settings: Settings
     ) -> None:

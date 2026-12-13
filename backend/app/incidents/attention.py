@@ -164,7 +164,7 @@ _SURE = func.coalesce(Incident.ai_confidence, 0)
 _VERDICT = func.coalesce(Incident.verdict, "")
 
 
-def _escalated_clause(tuning: Tuning) -> ColumnElement[bool]:
+def escalated_clause(tuning: Tuning) -> ColumnElement[bool]:
     return or_(
         Incident.stages.contains([stages.FOOTHOLD]),
         func.cardinality(Incident.stages) > 1,
@@ -181,7 +181,7 @@ def clauses(
     tuning = tuning or Tuning()
     active = Incident.status.in_(ACTIVE)
     loud = or_(Incident.verdict.is_(None), Incident.verdict.not_in(MUTING))
-    escalated = _escalated_clause(tuning)
+    escalated = escalated_clause(tuning)
     # An incident that touched an important device is asked about at a lower floor, and one that
     # touched only guest and IoT devices at a higher one (``Tuning.shift``).
     moved = case(
@@ -218,7 +218,7 @@ def threat_clause(floor: int = NEEDS_YOU_FROM, tuning: Tuning | None = None) -> 
         rules_sure = and_(rules_sure, Incident.severity >= CLEARABLE_BELOW)
     return and_(
         clauses(floor, tuning)[Standing.NEEDS_YOU],
-        or_(_VERDICT == "threat", _escalated_clause(tuning), rules_sure),
+        or_(_VERDICT == "threat", escalated_clause(tuning), rules_sure),
     )
 
 
