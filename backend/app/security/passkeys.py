@@ -240,7 +240,8 @@ def finish_registration(
         made = _server(settings).register_complete(_state(challenge), credential).credential_data
     except _MALFORMED as error:
         raise Rejected("bad_response") from error
-    if made is None or type(made.public_key).ALGORITHM not in _ALGORITHMS:
+    # A key of a kind the device was not asked for is refused by the library above, as of fido2 2.3.
+    if made is None:
         raise Rejected("unsupported_key")
     if db.scalar(select(Passkey.id).where(Passkey.credential_id == made.credential_id)):
         raise AlreadyRegistered

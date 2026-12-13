@@ -191,7 +191,8 @@ def make_chain(
     names: list[x509.GeneralName] = [x509.DNSName(dns) for dns in dns_names]
     if address:
         names.append(x509.IPAddress(ip_address("127.0.0.1")))
-    extras: list[x509.ExtensionType] = [x509.SubjectAlternativeName(names)]
+    # cryptography 51 refuses an empty list of names: no names, no extension.
+    extras: list[x509.ExtensionType] = [x509.SubjectAlternativeName(names)] if names else []
     if issuer_url:
         access = x509.AccessDescription(
             AuthorityInformationAccessOID.CA_ISSUERS, x509.UniformResourceIdentifier(issuer_url)
