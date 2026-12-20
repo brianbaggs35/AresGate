@@ -27,6 +27,8 @@ import BarChart from '@/charts/BarChart.vue'
 import AiChip from '@/components/AiChip.vue'
 import AiReading from '@/components/AiReading.vue'
 import CallChip from '@/components/CallChip.vue'
+import ProbeChip from '@/components/ProbeChip.vue'
+import ProbeHistory from '@/components/ProbeHistory.vue'
 import ClearingTrail from '@/components/ClearingTrail.vue'
 import AppPage from '@/components/AppPage.vue'
 import HeroSurface from '@/components/HeroSurface.vue'
@@ -268,6 +270,7 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
       <PageHeader :title="shown.title" :back="{ to: { name: 'incidents' }, label: 'Incidents' }">
         <div class="incident__chips">
           <LaneChip v-if="shown.lane" :lane="shown.lane" />
+          <ProbeChip v-if="shown.nature" :nature="shown.nature" />
           <SeverityChip :severity="shown.severity" />
           <IncidentStatusChip :status="shown.status" />
           <VerdictChip v-if="shown.verdict" :verdict="shown.verdict" />
@@ -440,6 +443,8 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
       />
 
       <IncidentWhere :incident="shown" />
+
+      <ProbeHistory v-if="shown.probe" :probe="shown.probe" @changed="load(true)" />
 
       <SectionCard
         v-if="shown.conversations"

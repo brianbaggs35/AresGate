@@ -76,6 +76,9 @@ from app.models.interfaces import Interface, InterfaceFeed
 from app.models.metrics import MetricRetention, MetricSample, MetricSeries
 from app.models.nvd import NvdCve
 from app.models.passkeys import Passkey, PasskeyChallenge
+from app.models.probes import CALLS as PROBE_CALLS
+from app.models.probes import STATUSES as PROBE_STATUSES
+from app.models.probes import ProbeSource
 from app.models.retention import RetentionSettings, SourceRetention
 from app.models.review import ANSWERS, REVIEW_MODES, ReviewFeedback, ReviewSettings
 from app.models.searches import SavedSearch
@@ -94,6 +97,8 @@ __all__ = [
     "INCIDENT_STATUSES",
     "INTERFACE_ROLES",
     "MIN_INTERVAL_MINUTES",
+    "PROBE_CALLS",
+    "PROBE_STATUSES",
     "PROPOSAL_STATUSES",
     "REVIEW_MODES",
     "USAGE_LEVELS",
@@ -157,6 +162,7 @@ __all__ = [
     "NvdCve",
     "Passkey",
     "PasskeyChallenge",
+    "ProbeSource",
     "RecoveryCode",
     "RetentionSettings",
     "ReviewFeedback",

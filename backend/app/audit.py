@@ -101,6 +101,7 @@ class Action(StrEnum):
     ASSET_CLASSIFICATION_CLEARED = "asset.classification_cleared"
     THREATS_SETTINGS_CHANGED = "threats.settings_changed"
     THREATS_FAMILY_CALLED = "threats.family_called"
+    PROBES_CALLED = "probes.called"
     THREATS_FAMILY_JUDGED = "threats.family_judged"
     THREATS_SUGGESTION_DISMISSED = "threats.suggestion_dismissed"
     THREAT_INTEL_RULED = "threat_intel.ruled"

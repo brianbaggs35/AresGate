@@ -18,6 +18,8 @@ export {
   type EventsRecord,
   type FixtureName,
   type IncidentRequest,
+  type ScannerRequest,
+  type ScannersRecord,
   type IncidentsRecord,
   type Loaded,
   type ReviewSettingsRequest,
@@ -47,6 +49,7 @@ export { IncidentPage } from './pages/incident-page'
 export { IncidentResponsePage } from './pages/incident-response-page'
 export { RetentionSettingsPage } from './pages/retention-settings-page'
 export { ClearedPage } from './pages/cleared-page'
+export { ScannersPage } from './pages/scanners-page'
 export { ReviewPage, ReviewSettingsPage } from './pages/review-page'
 export { AlertsPage } from './pages/alerts-page'
 export { IncidentsPage } from './pages/incidents-page'

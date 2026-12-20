@@ -219,6 +219,7 @@ def test_the_row_counts_say_what_each_table_holds(e2e: TestClient, session: Sess
         "nvd_cves": 0,
         "passkey_challenges": 0,
         "passkeys": 0,
+        "probe_sources": 0,
         "recovery_codes": 0,
         "retention_settings": 0,
         "saved_searches": 0,
@@ -299,6 +300,7 @@ def test_cleaning_replaces_everything_with_the_baseline(e2e: TestClient, session
             "review_settings",
             "review_feedback",
             "retention_settings",
+            "probe_sources",
             "nvd_cves",
             "noise_settings",
             "metric_series",
@@ -1937,3 +1939,43 @@ class TestTheAssistantInTheChatThatChangesIncidents:
         )
         assert action["note"] == "Your printer, which does this every day."
         assert action["also"] == []
+
+
+def test_scanners_can_be_set_up_and_the_incidents_of_a_known_one_are_flagged(
+    e2e: TestClient,
+) -> None:
+    e2e.post("/api/__test__/database/clean")
+    e2e.post(
+        "/api/__test__/factories/incidents",
+        json={
+            "incidents": [
+                {"address": "8.8.8.8", "severity": "medium", "signals": 2, "scan": True},
+                {"address": "1.1.1.1", "severity": "medium", "signals": 2, "scan": True},
+            ]
+        },
+    )
+
+    made = e2e.post(
+        "/api/__test__/factories/scanners",
+        json={
+            "scanners": [
+                {"address": "8.8.8.8"},
+                {"address": "9.9.9.9", "status": "turned", "escalations": 2, "owner_call": "loud"},
+            ]
+        },
+    )
+
+    assert made.status_code == 201
+    assert made.json() == {"scanners": 2}
+    sign_in(e2e)
+    page = e2e.get("/api/probes").json()
+    assert sorted((item["address"], item["status"]) for item in page["items"]) == [
+        ("8.8.8.8", "scanner"),
+        ("9.9.9.9", "turned"),
+    ]
+    assert page["counts"] == {"watching": 0, "scanner": 1, "turned": 1, "loud": 0}
+    natures = {
+        item["subject"]: item["nature"] for item in e2e.get("/api/incidents").json()["items"]
+    }
+    assert natures["8.8.8.8"] == "scanner"
+    assert natures["1.1.1.1"] is None

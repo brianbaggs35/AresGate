@@ -77,6 +77,8 @@ export function incident(changes: Partial<Incident> = {}): Incident {
     importance: 'normal',
     touched: null,
     cleared_by_ai: null,
+    nature: null,
+    probe: null,
     ...changes,
   }
 }

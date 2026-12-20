@@ -39,6 +39,7 @@ from app.models import (
     ReviewFeedback,
     VerdictRule,
 )
+from app.probes import said as scanner_said
 from app.review import service as review_service
 from app.review import settings as review_settings
 from tests.stubs import Handler, Seen, Serve
@@ -46,6 +47,7 @@ from tests.test_ai_clearing import scan
 from tests.test_ai_gateway import Log, anthropic_says, context, turned_on
 from tests.test_ai_service import NOW, saved
 from tests.test_incidents_search import incident as make_incident
+from tests.test_probes_learning import source
 
 ATTACKER = "203.0.113.5"
 
@@ -1367,6 +1369,35 @@ class TestReputationInThePrompt:
 
         assert "What VirusTotal says of the internet addresses involved:" in said
         assert f"- {ATTACKER} is ruled suspicious by the owner\n" in said + "\n"
+
+    def test_what_is_learned_of_the_address_as_a_scanner_is_given_under_its_own_heading(
+        self, session: Session
+    ) -> None:
+        found = incident(session)
+        session.add(source(ATTACKER, "scanner", scans=7, days=4, ports=33, internet_scanner=True))
+        session.flush()
+
+        said = self.prompt(session, found)
+
+        assert scanner_said.HEADING in said
+        assert (
+            f"- {ATTACKER}: AresGate treats it as a known scanner, and sets aside its scanning; "
+            "7 incidents of only scanning on 4 different days, across 33 ports; "
+            "GreyNoise has seen it scan the whole internet"
+        ) in said
+        assert "what AresGate has learned of an address as a scanner" in triage.SYSTEM
+
+    def test_an_address_with_no_scanning_history_has_no_scanner_lines(
+        self, session: Session
+    ) -> None:
+        found = incident(session)
+        session.add(source(ATTACKER, "watching", scans=0))
+        session.flush()
+
+        assert scanner_said.HEADING not in self.prompt(session, found)
+        assert scanner_said.HEADING not in self.prompt(
+            session, incident(session, subject="203.0.113.6")
+        )
 
     def test_an_incident_without_any_report_has_no_reputation_lines(self, session: Session) -> None:
         found = incident(session)

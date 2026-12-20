@@ -13,6 +13,7 @@ import CallChip from '@/components/CallChip.vue'
 import ConfidenceMeter from '@/components/ConfidenceMeter.vue'
 import HunterChip from '@/components/HunterChip.vue'
 import ImportanceChip from '@/components/ImportanceChip.vue'
+import ProbeChip from '@/components/ProbeChip.vue'
 import IncidentStatusChip from '@/components/IncidentStatusChip.vue'
 import LaneChip from '@/components/LaneChip.vue'
 import ResponseChip from '@/components/ResponseChip.vue'
@@ -145,6 +146,7 @@ async function give(kind: VerdictKind) {
         >
           {{ ACTIVITY[activity].label }}
         </v-chip>
+        <ProbeChip v-if="incident.nature" :nature="incident.nature" />
         <ResponseChip :response="incident.response" />
         <CallChip v-if="incident.call" :call="incident.call" />
         <AiChip v-else-if="incident.ai" :ai="incident.ai" />

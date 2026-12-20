@@ -6,6 +6,30 @@ Every release's notes are here, newest first. The format follows
 
 ## 0.2.5
 
+### Added
+
+- **AresGate learns which addresses only scan, so real attacks stand out.** An address that
+  sweeps your network again and again is not worth your attention, and the hundreds of alerts it
+  makes buried the few that were somebody trying to get in. AresGate now keeps what it has seen of
+  every address that scanned: how often, on how many days, across how many ports, whether other
+  addresses of its block do it too, whether GreyNoise has seen it scan the whole internet and
+  whether an AI that read its incident called it a probe. An address that only ever scans becomes
+  a **known scanner**, and its scanning goes to the background, where it is still listed, counted
+  and searchable. Nothing is hidden or thrown away.
+- **An address that scans and then goes further is never set aside.** If an address that scanned
+  tries an exploit, does what a break-in does, joins a chain or is called a threat, it is marked
+  **scanned, then attacked**, its incidents are ranked among the likeliest to be real and they
+  stay loud, whatever it was before. Only your word can change that.
+- **A badge on incidents tells them apart.** An incident that is only a known scanner's scanning
+  says **Scanner** with a radar icon, an attack says **Attack**, and one by an address that
+  scanned first says **Scanned, then attacked**. The incident's page says what was learned of its
+  address and why, and lets you say it is a scanner or keep its alerts loud. The new **Known
+  scanners** page (from Threats) lists every address with the same buttons, and `scanner:yes` or
+  `scanner:no` finds the incidents in a search.
+- **The AI knows what was learned.** What AresGate has learned of an address is given to the AI
+  that reads an incident, so it can tell a scanner from an attacker, and the assistant and the
+  agents have a new `scanners` tool to look an address up or list the ones that turned.
+
 ### Changed
 
 - **The version is 0.2.5.** The backend, the web app, the quick start and the lock files all say

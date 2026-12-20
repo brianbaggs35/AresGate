@@ -28,6 +28,7 @@ from app.api.captures import PacketOut, ProtocolOut
 from app.api.conversations import ConversationsOut
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
 from app.api.deps import Db, KeptInventory, SignedIn, record_audit, signed_in
+from app.api.probes import ProbeOut, probe_out
 from app.api.verdicts import Note
 from app.api.wire import WireOut
 from app.assets import inventory
@@ -63,12 +64,14 @@ from app.models import (
     IncidentFamily,
     IncidentSignal,
     NvdCve,
+    ProbeSource,
     VerdictRule,
     utcnow,
 )
 from app.nvd import lookup as nvd_lookup
 from app.nvd import said as nvd_said
 from app.nvd import store as nvd_store
+from app.probes import learning
 from app.threats import explain
 from app.threats import importance as weighing
 from app.threats import settings as threat_settings
@@ -237,6 +240,13 @@ class IncidentOut(BaseModel):
     # Set where the AI, and not the owner, called it not suspicious or low priority: why, how sure
     # it was and which verdict it gave, which the owner can take back (``DELETE /verdicts/{id}``).
     cleared_by_ai: ClearedByAiOut | None = None
+    # What is learned of the address behind it (app/probes/learning.py). ``nature`` says it in a
+    # word for a list: ``scanner`` (only a known scanner doing what it always does, which is set
+    # aside), ``turned`` (the address scanned before and has gone on to more) or ``attack`` (it is
+    # more than scanning: a flaw tried, a sign it worked, a chain, a threat the owner or an AI
+    # called). None for the rest. ``probe`` has what the address was seen doing, if it scanned.
+    nature: Literal["scanner", "attack", "turned"] | None = None
+    probe: ProbeOut | None = None
 
 
 TrailAction = Literal[
@@ -843,6 +853,18 @@ def _call(incident: Incident) -> CallOut | None:
     )
 
 
+def _nature(
+    incident: Incident, source: ProbeSource | None, tuning: Tuning
+) -> Literal["scanner", "attack", "turned"] | None:
+    """What an incident is to a glance: an address that scanned before and has gone on to more, an
+    incident that is more than scanning, or a known scanner's scanning."""
+    if source is not None and source.status == learning.TURNED:
+        return "turned"
+    if incident.verdict == "threat" or attention.escalated(incident, tuning):
+        return "attack"
+    return "scanner" if incident.scanner else None
+
+
 def _hunter(found: list[flags.Flag]) -> list[HunterFlagOut]:
     return [HunterFlagOut.model_validate(item, from_attributes=True) for item in found]
 
@@ -855,6 +877,7 @@ def _incident(
     hunted: list[flags.Flag] | None = None,
     touch: weighing.Touch | None = None,
     cleared: VerdictRule | None = None,
+    source: ProbeSource | None = None,
 ) -> IncidentOut:
     lane = attention.lane_of(incident, judging.floor, judging.tuning)
     return IncidentOut(
@@ -897,6 +920,8 @@ def _incident(
         ),
         touched=_touched(touch),
         cleared_by_ai=_cleared(cleared),
+        nature=_nature(incident, source, judging.tuning),
+        probe=probe_out(source) if source else None,
     )
 
 
@@ -1136,6 +1161,7 @@ def _detail(db: Db, incident: Incident, everything: inventory.Inventory) -> Inci
     drawn = _path(db, incident, seen, done, devices)
     touch = weighing.touches(db, [incident]).get(incident.id)
     cleared = clearing.of(db, [incident]).get(incident.id)
+    source = learning.sources_for(db, [incident.subject]).get(incident.subject)
     return IncidentDetail(
         **_incident(
             incident,
@@ -1145,6 +1171,7 @@ def _detail(db: Db, incident: Incident, everything: inventory.Inventory) -> Inci
             flags.of_incidents(db, [incident.id])[incident.id],
             touch,
             cleared,
+            source,
         ).model_dump(),
         reasons=[ReasonOut.model_validate(reason) for reason in incident.reasons],
         grouping=episode.explain(
@@ -1426,6 +1453,7 @@ def list_incidents(
     hunted = flags.of_incidents(db, [incident.id for incident in page.incidents])
     touching = weighing.touches(db, page.incidents)
     clearing_by_ai = clearing.of(db, page.incidents)
+    learned = learning.sources_for(db, (incident.subject for incident in page.incidents))
     kinds = {incident.family_id for incident in page.incidents if incident.family_id is not None}
     named = (
         list(db.scalars(select(IncidentFamily).where(IncidentFamily.id.in_(kinds))))
@@ -1444,6 +1472,7 @@ def list_incidents(
                 hunted[incident.id],
                 touching.get(incident.id),
                 clearing_by_ai.get(incident.id),
+                learned.get(incident.subject),
             )
             for incident in page.incidents
         ],

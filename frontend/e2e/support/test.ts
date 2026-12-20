@@ -21,6 +21,7 @@ import { IncidentPage } from './pages/incident-page'
 import { IncidentResponsePage } from './pages/incident-response-page'
 import { RetentionSettingsPage } from './pages/retention-settings-page'
 import { ClearedPage } from './pages/cleared-page'
+import { ScannersPage } from './pages/scanners-page'
 import { ReviewPage, ReviewSettingsPage } from './pages/review-page'
 import { IncidentsPage } from './pages/incidents-page'
 import { IntegrationPage } from './pages/integration-page'
@@ -91,6 +92,7 @@ export interface AresGateFixtures {
   status: StatusPage
   /** What the AI decided, for the owner to agree or disagree with, and how much of it waits. */
   cleared: ClearedPage
+  scanners: ScannersPage
   review: ReviewPage
   reviewSettings: ReviewSettingsPage
   /** The settings page for how long data is kept and how big the database may get. */
@@ -270,6 +272,10 @@ export const test = base.extend<AresGateFixtures, AresGateWorkerFixtures>({
 
   cleared: async ({ page }, use) => {
     await use(new ClearedPage(page))
+  },
+
+  scanners: async ({ page }, use) => {
+    await use(new ScannersPage(page))
   },
 
   review: async ({ page }, use) => {

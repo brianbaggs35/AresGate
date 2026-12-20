@@ -1,6 +1,7 @@
 import type { Asset } from '@/api/assets'
 import type { Capture } from '@/api/captures'
 import { apiGet, apiPatch, apiPost } from '@/api/client'
+import type { Nature, Probe } from '@/api/probes'
 import type { Judgement } from '@/api/threatIntel'
 import type { VerdictKind } from '@/api/verdicts'
 import type { Severity } from '@/severity'
@@ -181,6 +182,11 @@ export interface Incident {
   /** Set where the AI, and not you, called it not suspicious or low priority: what it said and how
    * sure it was. The verdict is yours to take back, on the Verdicts page or here. */
   cleared_by_ai: ClearedByAi | null
+  /** Whether it is only a known scanner's scanning (which is set aside), an attack, or an attack
+   * by an address that scanned first. Null where it is none of them. */
+  nature: Nature | null
+  /** What AresGate has learned of its address as a scanner, where it has seen it scan. */
+  probe: Probe | null
 }
 
 /** One thing that happened to the AI clearing an incident, and who did it. */

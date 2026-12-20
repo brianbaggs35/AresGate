@@ -48,6 +48,8 @@ from app.models import (
 from app.models.base import utcnow
 from app.models.verdicts import VERDICTS
 from app.nvd import said as nvd_said
+from app.probes import learning
+from app.probes import said as scanner_said
 from app.review import service as review
 from app.review import settings as review_settings
 from app.threats import calls, importance, settings
@@ -130,6 +132,14 @@ One it classes benign is a known researcher or search engine. An address it has 
 little, because an attack aimed at one network alone shows on none of its sensors. Its word that \
 an address is benign or a business service is not proof that what the address did to this home \
 was harmless: weigh it with what the device did.
+
+Where what AresGate has learned of an address as a scanner is given, it is the address's whole \
+history, which no single incident shows. A scanner AresGate has seen scan again and again, many \
+ports or many days, and never do more, is routine background: call it a probe unless this incident \
+shows more than scanning. An address that scanned before and now tries a flaw, or does what a \
+break-in does, is the most worrying kind, and what it did earlier is the reason to take it \
+seriously, not to dismiss it. An address AresGate is only watching, or has no history for, is not \
+known to be a scanner. Say in the story when the history decided it.
 
 Where earlier incidents about the same internet addresses or names are given, weigh how they \
 ended, because that is what the owner and AresGate already learned. An address the owner called \
@@ -307,6 +317,7 @@ def prompt_for(db: Session, incident: Incident, redactor: Redactor) -> str:
     names = known.names_of(on_the_wire)
     lines += _device_lines(db, incident, redactor)
     lines += _reputation_lines(db, incident, redactor)
+    lines += _scanner_lines(db, incident, redactor)
     lines += _name_lines(db, names)
     lines += known.earlier_lines(db, incident, names, redactor, now)
     lines += _vulnerability_lines(db, seen, redactor)
@@ -439,6 +450,19 @@ def _reputation_lines(db: Session, incident: Incident, redactor: Redactor) -> li
             f"- {_ruling(ruling, redactor)}" for ruling in rulings.values()
         ]
     return lines
+
+
+def _scanner_lines(db: Session, incident: Incident, redactor: Redactor) -> list[str]:
+    """What AresGate has learned of the incident's address as a scanner, if it has learned
+    anything: how often it scanned, whether it has ever done more, and what GreyNoise, an AI and
+    the owner have said."""
+    learned = learning.sources_for(db, [incident.subject]).get(incident.subject)
+    if learned is None or not (learned.scans or learned.owner_call):
+        return []
+    return [
+        scanner_said.HEADING,
+        f"- {scanner_said.line(learned, redactor.address(incident.subject))}",
+    ]
 
 
 def _name_lines(db: Session, names: list[str]) -> list[str]:

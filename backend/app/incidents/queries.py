@@ -13,6 +13,7 @@ from app.events.event import Severity
 from app.incidents import attention
 from app.incidents.verdicts import MUTING
 from app.models import INCIDENT_STATUSES, Device, DeviceAddress, Incident, IncidentSignal
+from app.probes import learning
 from app.threats import calls, importance
 from app.threats.settings import Tuning
 
@@ -39,8 +40,10 @@ _ORDERINGS: Final[dict[str, tuple[ColumnElement[Any], ...]]] = {
 def likelihood(tuning: Tuning) -> tuple[ColumnElement[int], ColumnElement[int]]:
     """How likely an incident is to be a real attack, as SQL: a tier and then a number to sort by
     inside it. The tiers, highest first: the owner called it a threat; it is more than the rules
-    alone say (a chain, or an AI that is sure it is an attack or a compromise); an AI that is not
-    sure thinks it is one; nobody has said (the rules alone); an AI judged it background. Inside a
+    alone say (a chain, or an AI that is sure it is an attack or a compromise), or its address
+    scanned before and has since tried to get in; an AI that is not sure thinks it is one; nobody
+    has said (the rules alone); an AI judged it background, or it is only a known scanner's
+    scanning. Inside a
     tier the number is how sure the rules are, or the AI where it thinks the incident is an
     attack, and the lower of the two where it thinks it is nothing."""
     kind = func.coalesce(Incident.ai_class, "")
@@ -48,7 +51,10 @@ def likelihood(tuning: Tuning) -> tuple[ColumnElement[int], ColumnElement[int]]:
     tier = case(
         (func.coalesce(Incident.verdict, "") == "threat", 4),
         (attention.escalated_clause(tuning), 3),
+        # An address that scanned and then tried to get in is one to look at first.
+        (learning.turned_source(), 3),
         (kind.in_(calls.LOUD), 2),
+        (Incident.scanner, 0),
         (kind.in_(calls.QUIET), 0),
         else_=1,
     )

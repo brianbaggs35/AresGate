@@ -40,6 +40,7 @@ from tests.test_ai_service import NOW
 from tests.test_ai_triage import ATTACKER, DEVICE, incident, kept, signals
 from tests.test_baselines_report import deviate
 from tests.test_baselines_traffic import feed
+from tests.test_probes_learning import source
 
 HOUR = timedelta(hours=1)
 PUBLIC = ip_address("93.184.216.34")
@@ -153,6 +154,7 @@ class TestTheList:
             "integrations",
             "reputation",
             "vulnerability",
+            "scanners",
             "who_is",
             "trusted",
             "attack_chains",
@@ -1450,3 +1452,63 @@ class TestBaselines:
         assert DEVICE not in found.lines[0]
         assert "198.51.1.0/24" not in found.lines[0]
         assert shown.address(DEVICE) in found.lines[0]
+
+
+class TestScanners:
+    SCANNER = "45.33.32.156"
+
+    def test_the_history_of_an_address_that_scanned_is_given(self, session: Session) -> None:
+        session.add(source(self.SCANNER, "scanner", scans=6, days=3, ports=20))
+        session.flush()
+
+        found = run(session, "scanners", Args(name=self.SCANNER))
+
+        assert found.summary == f"the scanning history of {self.SCANNER}"
+        assert "known scanner" in found.lines[0]
+
+    def test_an_address_never_seen_scanning_has_no_history(self, session: Session) -> None:
+        session.add(source(self.SCANNER, "watching", scans=0))
+        session.flush()
+
+        for name in (self.SCANNER, "45.33.32.157"):
+            found = run(session, "scanners", Args(name=name))
+
+            assert found.summary == f"no scanning history for {name}"
+
+    def test_something_that_is_not_an_address_is_asked_for_again(self, session: Session) -> None:
+        found = run(session, "scanners", Args(name="not an address"))
+
+        assert found.summary == "no address"
+
+    def test_without_an_address_those_that_turned_come_before_the_known_scanners(
+        self, session: Session
+    ) -> None:
+        session.add_all(
+            [
+                source(self.SCANNER, "scanner", scans=6),
+                source("45.33.32.157", "turned", scans=4, escalations=1),
+                source("45.33.32.158", "watching", scans=1),
+            ]
+        )
+        session.flush()
+
+        found = run(session, "scanners")
+
+        assert found.summary == "the scanners AresGate has learned"
+        assert found.lines[0].startswith("Scanned, then tried to get in")
+        assert "45.33.32.157" in found.lines[1]
+        assert found.lines[2].startswith("Known scanners")
+        assert self.SCANNER in found.lines[3]
+        assert not any("45.33.32.158" in line for line in found.lines)
+
+    def test_with_nothing_learned_it_says_so(self, session: Session) -> None:
+        assert run(session, "scanners").summary == "no scanners learned"
+
+    def test_the_strictest_provider_sees_a_stand_in_for_the_address(self, session: Session) -> None:
+        session.add(source(self.SCANNER, "scanner", scans=6))
+        session.flush()
+        shown = redactor(session, Level.STRICT)
+
+        found = run(session, "scanners", shown=shown)
+
+        assert self.SCANNER not in " ".join(found.lines)

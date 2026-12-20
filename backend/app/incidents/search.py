@@ -158,6 +158,11 @@ def _hunted(clause: Clause, _context: Context) -> Compiled:
     return (found if yes else ~found), f"Flagged by the threat hunter: {'yes' if yes else 'no'}"
 
 
+def _scanner(clause: Clause, _context: Context) -> Compiled:
+    yes = yes_or_no(clause, "scanner")
+    return Incident.scanner.is_(yes), f"Only a known scanner's scanning: {'yes' if yes else 'no'}"
+
+
 def _since(clause: Clause, context: Context) -> Compiled:
     when, shown = moment(only_one(clause, "since"), context)
     return Incident.last_seen_at >= when, f"Going on since: {shown}"
@@ -198,6 +203,7 @@ FIELDS: Final = (
     Field("port", _port),
     Field("banned", _banned),
     Field("hunted", _hunted),
+    Field("scanner", _scanner),
     Field("since", _since),
     Field("before", _before),
     Field("began", _began),
@@ -212,6 +218,7 @@ ALIASES: Final = {
     "sig": "signature",
     "hunter": "hunted",
     "flagged": "hunted",
+    "probe": "scanner",
 }
 LANGUAGE: Final = Language.of(FIELDS, ALIASES, _text)
 

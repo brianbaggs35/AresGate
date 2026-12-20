@@ -55,6 +55,7 @@ describe('router', () => {
     const list = await visit('/threats')
     expect(list.name).toBe('threats')
     expect((await visit('/threats/kinds')).name).toBe('kinds')
+    expect((await visit('/threats/scanners')).name).toBe('scanners')
     const chain = await visit('/threats/chains/4')
     expect(chain.name).toBe('chain')
     expect(chain.params.id).toBe('4')

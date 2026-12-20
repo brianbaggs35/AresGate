@@ -13,6 +13,7 @@ from app.events.store import record as record_events
 from app.incidents import engine as correlation
 from app.incidents import run as incidents
 from app.models import Incident, IncidentSignal, utcnow
+from app.probes import learning
 from tests.helpers import new_event
 
 
@@ -67,6 +68,27 @@ class TestOneRun:
 
         session.expire_all()
         assert session.scalars(select(IncidentSignal.evidence)).all() == [{}]
+
+    def test_it_learns_which_addresses_only_scan_and_tells_the_page_when_it_marked_any(
+        self,
+        session: Session,
+        settings: Settings,
+        new_session: Callable[[], Session],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        passes: list[int] = []
+
+        def learn(db: Session, now: object) -> int:
+            passes.append(1)
+            return 2
+
+        monkeypatch.setattr(learning, "pass_once", learn)
+        record_events(session, settings, [long_ago_alert()], utcnow() - timedelta(minutes=9))
+        session.commit()
+
+        incidents.correlate_once(new_session)
+
+        assert passes == [1]
 
     def test_it_says_nothing_when_there_was_nothing_to_file(
         self, new_session: Callable[[], Session], caplog: pytest.LogCaptureFixture

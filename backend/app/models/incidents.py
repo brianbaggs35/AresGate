@@ -150,6 +150,10 @@ class Incident(Base):
     # called critical, 1 for important, 0 for the rest and -1 where everything it touched is a
     # guest or an IoT device (app/threats/importance.py). Kept here so that ranking is a column.
     importance: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    # Whether it is a known scanner doing only what it always does (app/probes): the address
+    # behind it is one AresGate has learned scans the internet at random, and nothing in this
+    # incident is more than scanning. Kept here so that counting and ranking are only columns.
+    scanner: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     # When someone last changed the status, and nothing before that.
