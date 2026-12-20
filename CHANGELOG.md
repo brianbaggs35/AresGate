@@ -10,6 +10,12 @@ Every release's notes are here, newest first. The format follows
 
 - **The version is 0.2.5.** The backend, the web app, the quick start and the lock files all say
   so. The notes for the changes that follow in this release are added below.
+- **Every package is up to date again, except TypeScript.** The Python packages (Anthropic,
+  OpenAI, FastAPI, Starlette, Uvicorn, LangGraph, LangSmith and Ruff among them), the web app's
+  packages (Vue, Vue Router, Pinia, Vuetify 4.4.1, Vite 8.4.4, Playwright, Prettier and
+  typescript-eslint among them) and the uv version the Dockerfile builds with (0.14.0) moved to
+  their latest releases. TypeScript stays on 6.0.3, and Sass stays on 1.x because Vite doesn't
+  accept Sass 2 yet.
 
 ## 0.2.4
 
