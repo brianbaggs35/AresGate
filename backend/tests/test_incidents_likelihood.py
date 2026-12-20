@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.incidents import queries
 from app.threats.settings import Tuning
+from tests.test_probes_learning import source
 from tests.test_threats_lanes import NOW, incident
 
 
@@ -56,6 +57,23 @@ class TestTheMostLikelyComeFirst:
         keep(session, "quiet", confidence=30, severity=1)
 
         assert listed(session) == ["quiet", "scan"]
+
+    def test_only_a_known_scanners_scanning_comes_last_with_what_the_ai_set_aside(
+        self, session: Session
+    ) -> None:
+        keep(session, "scanner", confidence=90, severity=3, scanner=True)
+        keep(session, "rules", confidence=30)
+
+        assert listed(session) == ["rules", "scanner"]
+
+    def test_an_address_that_scanned_and_then_tried_to_get_in_comes_first(
+        self, session: Session
+    ) -> None:
+        session.add(source("203.0.113.7", "turned"))
+        keep(session, "203.0.113.7", confidence=20)
+        keep(session, "rules", confidence=95, severity=4)
+
+        assert listed(session) == ["203.0.113.7", "rules"]
 
     def test_inside_the_rules_alone_the_surer_comes_first(self, session: Session) -> None:
         keep(session, "a", confidence=60)

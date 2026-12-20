@@ -259,6 +259,14 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
             </v-btn>
             <v-btn
               variant="text"
+              :append-icon="ArrowRight"
+              :to="{ name: 'scanners' }"
+              data-test="scanners-link"
+            >
+              Known scanners
+            </v-btn>
+            <v-btn
+              variant="text"
               :prepend-icon="SlidersHorizontal"
               :to="{ name: 'settings-threat-detection' }"
               data-test="tune-link"

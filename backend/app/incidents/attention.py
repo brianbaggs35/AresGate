@@ -12,7 +12,9 @@ An incident has exactly one *standing*, the first of these that is true:
 - ``MUTED``: the owner's own verdict calls it not suspicious or low priority.
 - ``UNSURE``: AresGate's confidence in it is below the floor, which is lower for an incident that
   touched an important device and higher for one that touched only guest or IoT devices (the
-  owner's settings say by how much; see ``app/threats/importance.py``).
+  owner's settings say by how much; see ``app/threats/importance.py``), or it is only a known
+  scanner doing what it always does (``app/probes/learning.py``), which no confidence makes worth
+  asking about unless it is more than the rules alone say.
 - ``AI_CLEARED``: it would need the owner, but an AI judged it background (noise or a probe) and
   was sure enough (the owner's settings say how sure), and nothing in it says otherwise.
 - ``NEEDS_YOU``: everything else.
@@ -110,7 +112,10 @@ def standing(
     if incident.verdict in MUTING:
         return Standing.MUTED
     sure = escalated(incident, tuning)
-    if incident.confidence < floor + tuning.shift(incident.importance) and not sure:
+    below = incident.confidence < floor + tuning.shift(incident.importance)
+    # A known scanner's scanning is set aside, unless the owner has since called it a threat.
+    scanning = bool(incident.scanner) and incident.verdict != "threat"
+    if (below or scanning) and not sure:
         return Standing.UNSURE
     if not sure and _cleared(incident, tuning):
         return Standing.AI_CLEARED
@@ -189,7 +194,8 @@ def clauses(
         (Incident.importance < 0, floor + tuning.low_raise),
         else_=floor,
     )
-    sure = or_(Incident.confidence >= moved, escalated)
+    scanning = and_(Incident.scanner, _VERDICT != "threat")
+    sure = or_(and_(Incident.confidence >= moved, ~scanning), escalated)
     cleared = (
         and_(
             Incident.verdict.is_(None),

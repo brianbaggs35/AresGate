@@ -90,6 +90,21 @@ class TestWhichLane:
             ({"confidence": 50, "ai_class": "attack", "ai_confidence": 70}, Lane.THREAT),
             ({"confidence": 10, "ai_class": "compromise", "ai_confidence": 90}, Lane.THREAT),
             ({"confidence": 50, "ai_class": "attack", "ai_confidence": 40}, Lane.SUSPECT),
+            ({"confidence": 80, "scanner": True}, Lane.BACKGROUND),
+            ({"confidence": 80, "scanner": True, "stages": ["recon"]}, Lane.BACKGROUND),
+            ({"confidence": 50, "scanner": True, "verdict": "threat"}, Lane.THREAT),
+            ({"confidence": 80, "scanner": True, "stages": ["recon", "access"]}, Lane.THREAT),
+            ({"confidence": 80, "scanner": True, "chain_id": 1}, Lane.THREAT),
+            (
+                {"confidence": 40, "scanner": True, "ai_class": "attack", "ai_confidence": 70},
+                Lane.THREAT,
+            ),
+            (
+                {"confidence": 40, "scanner": True, "ai_class": "attack", "ai_confidence": 40},
+                Lane.BACKGROUND,
+            ),
+            ({"confidence": 80, "scanner": True, "verdict": "low_priority"}, None),
+            ({"confidence": 80, "scanner": True, "status": "resolved"}, None),
             ({"confidence": 80, "verdict": "low_priority"}, None),
             ({"confidence": 80, "status": "resolved"}, None),
             ({"confidence": 80, "status": "dismissed"}, None),
@@ -201,6 +216,29 @@ class TestTheSqlSaysTheSame:
             )
             for number, (status, verdict, confidence, (kind, sure)) in enumerate(
                 product(("open", "resolved"), (None, "low_priority"), (10, 80), calls)
+            )
+        )
+        found.extend(
+            incident(
+                subject=f"scanner{number}",
+                status=status,
+                verdict=verdict,
+                confidence=confidence,
+                severity=severity,
+                stages=stages,
+                scanner=True,
+                ai_class=kind,
+                ai_confidence=sure,
+            )
+            for number, (status, verdict, confidence, severity, stages, (kind, sure)) in enumerate(
+                product(
+                    ("open", "resolved"),
+                    (None, "threat", "not_suspicious"),
+                    (10, 80),
+                    (2, 4),
+                    ([], ["recon"], ["recon", "access"]),
+                    calls,
+                )
             )
         )
         found.extend(

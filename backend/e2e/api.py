@@ -405,6 +405,39 @@ def make_decisions(body: DecisionsRequest, db: Db) -> DecisionsRecord:
     return DecisionsRecord(decisions=made)
 
 
+class ScannerRequest(BaseModel):
+    """What is learned of one address that scanned."""
+
+    address: str = Field(max_length=64)
+    status: Literal["watching", "scanner", "turned", "loud"] = "scanner"
+    scans: int = Field(default=7, ge=0, le=10_000)
+    days: int = Field(default=4, ge=0, le=365)
+    ports: int = Field(default=33, ge=0, le=65_535)
+    others: int = Field(default=0, ge=0, le=10_000)
+    escalations: int = Field(default=0, ge=0, le=10_000)
+    owner_call: Literal["scanner", "loud"] | None = None
+    internet_scanner: bool = False
+
+
+class ScannersRequest(BaseModel):
+    scanners: list[ScannerRequest]
+
+
+class ScannersRecord(BaseModel):
+    scanners: int
+
+
+@router.post("/factories/scanners", status_code=status.HTTP_201_CREATED)
+def make_scanners(body: ScannersRequest, db: Db) -> ScannersRecord:
+    """Keeps what AresGate learned of addresses that scanned, and flags the incidents of the
+    known scanners, for the Known scanners page to show."""
+    made = factories.scanners(
+        db, utcnow(), [factories.ScannerSpec(**item.model_dump()) for item in body.scanners]
+    )
+    db.commit()
+    return ScannersRecord(scanners=made)
+
+
 class ReviewSettingsRequest(BaseModel):
     mode: Literal["all", "uncertain", "auto"] = "all"
     auto_from: int = Field(default=85, ge=50, le=100)

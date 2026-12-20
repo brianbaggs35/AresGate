@@ -91,6 +91,12 @@ def why(incident: Incident, floor: int, tuning: Tuning) -> list[str]:
         return [f"It is {incident.status}: someone has dealt with it."]
     if found is Standing.MUTED:
         return ["You called it not suspicious or low priority, so it never raises an alarm."]
+    if found is Standing.UNSURE and incident.scanner:
+        return [
+            "The address behind it is one AresGate has learned only ever scans the internet, and "
+            "nothing in this incident is more than scanning, so it is set aside. If that address "
+            "tries to get in, it stops being set aside."
+        ]
     if found is Standing.UNSURE:
         asked = floor + tuning.shift(incident.importance)
         return [

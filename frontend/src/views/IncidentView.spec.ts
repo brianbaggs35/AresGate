@@ -1,6 +1,7 @@
 import * as agentsApi from '@/api/agents'
 import { ApiError } from '@/api/client'
 import * as incidentsApi from '@/api/incidents'
+import * as probesApi from '@/api/probes'
 import * as trustApi from '@/api/trust'
 import * as verdictsApi from '@/api/verdicts'
 import IncidentConversations from '@/components/IncidentConversations.vue'
@@ -22,6 +23,7 @@ import {
   triage,
 } from '@/test/incidents'
 import { flushPromises, mountWithPlugins } from '@/test/mount'
+import { probe } from '@/test/probes'
 import { trustRule } from '@/test/trust'
 import { verdict } from '@/test/verdicts'
 import IncidentView from '@/views/IncidentView.vue'
@@ -91,6 +93,24 @@ describe('IncidentView', () => {
       expect(wrapper.find('[data-test="severity"]').text()).toBe('High')
       expect(wrapper.find('[data-test="incident-status"]').text()).toBe('Open')
       expect(text('confidence-chip')).toBe('High confidence')
+    })
+
+    it('says whether it is only a scanner’s scanning, and what is learned of the address', async () => {
+      const plain = await open()
+      expect(plain.find('nature-chip-scanner').exists()).toBe(false)
+      expect(plain.find('probe-card').exists()).toBe(false)
+
+      const { find, fetchIncident } = await open({
+        found: detail({ nature: 'scanner', probe: probe() }),
+      })
+      expect(find('nature-chip-scanner').text()).toBe('Scanner')
+      expect(find('probe-status').text()).toBe('Scanner')
+
+      fetchIncident.mockClear()
+      vi.spyOn(probesApi, 'callProbe').mockResolvedValue(probe({ owner_call: 'loud' }))
+      await find('probe-loud').trigger('click')
+      await flushPromises()
+      expect(fetchIncident).toHaveBeenCalled()
     })
 
     it('says when it began and when it last did something', async () => {

@@ -25,6 +25,7 @@ from app.devices.store import record_hosts
 from app.events.event import NewEvent, Severity
 from app.events.store import record as record_events
 from app.incidents import engine as incident_engine
+from app.incidents.episode import block_of_subject
 from app.metrics.sample import NewSample
 from app.metrics.store import record as record_samples
 from app.models import (
@@ -44,6 +45,7 @@ from app.models import (
     User,
     VerdictRule,
 )
+from app.probes import learning
 from app.security import passwords
 from app.security.accounts import normalize_username
 from app.threats import calls, chains, drift, families
@@ -831,6 +833,47 @@ def decisions(session: Session, now: datetime, specs: Sequence[DecisionSpec]) ->
     session.flush()
     calls.sync(session)
     return made
+
+
+class ScannerSpec(NamedTuple):
+    """What AresGate has learned of an address that scanned, for `scanners` to keep."""
+
+    address: str
+    status: str = "scanner"
+    scans: int = 7
+    days: int = 4
+    ports: int = 33
+    others: int = 0
+    escalations: int = 0
+    owner_call: str | None = None
+    internet_scanner: bool = False
+
+
+def scanners(session: Session, now: datetime, specs: Sequence[ScannerSpec]) -> int:
+    """Keeps what is learned of each address as a scanner, and flags the incidents of the ones
+    that are, as the worker's pass does."""
+    for spec in specs:
+        row = learning.new_source(
+            spec.address,
+            block_of_subject(spec.address),
+            now - timedelta(days=spec.days),
+            now - timedelta(minutes=10),
+            now,
+        )
+        row.status = spec.status
+        row.reason = f"Set up by the test harness as {spec.status}."
+        row.scans = spec.scans
+        row.days = spec.days
+        row.ports = spec.ports
+        row.others = spec.others
+        row.escalations = spec.escalations
+        row.escalated_at = now - timedelta(hours=1) if spec.escalations else None
+        row.owner_call = spec.owner_call
+        row.internet_scanner = spec.internet_scanner
+        session.merge(row)
+    session.flush()
+    learning.refresh(session, [spec.address for spec in specs])
+    return len(specs)
 
 
 def review_settings(session: Session, mode: str, auto_from: int, learn: bool) -> None:

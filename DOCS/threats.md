@@ -471,6 +471,43 @@ The AI is told which devices matter, in the words of its kind and nothing else: 
 storage (nas); it is critical to the owner*, with the device's name and address replaced by stand-ins like
 everything else. A local device's hardware address is not sent to the AI at all, only what it does.
 
+## Scanners AresGate has learned
+
+An internet-facing network is probed all day by addresses that sweep every address there is: search
+engines of open ports, researchers and botnets looking for a flaw. Each makes alerts, and a
+hundred of them can hide the one address that is really trying to get in. What tells them apart is
+not one alert but the address's history, so AresGate keeps what it has seen of every address that
+scanned (on the **Known scanners** page, under Threats) and judges it:
+
+| Standing | Means |
+| --- | --- |
+| **Watching** | Seen scanning, but not enough yet to say it only ever scans. Nothing is set aside. |
+| **Scanner** | It only ever scans. Its scanning is set aside as background, still listed, counted and searchable. |
+| **Scanned, then attacked** | It scanned and then did more: tried a flaw, did what a break-in does, joined a chain or was called a threat. It stays loud, its incidents rank among the likeliest to be real, and it stays so until you say otherwise. |
+| **Kept loud** | You said never to treat it as a scanner. |
+
+An address becomes a scanner once any of these is true and it has never done more than scan: it
+touched 10 or more different ports, it scanned in 3 or more incidents or on 2 or more different
+days, 3 or more other addresses of its block (its /24, or /64 for IPv6) are scanners, GreyNoise has
+seen it scan the whole internet (a business service it names is not counted), or an AI that read
+one of its incidents called it a probe or noise with 70% confidence or more. What it learns is only
+ever added to: incidents age out and are deleted, and an address that was seen scanning has still
+scanned.
+
+An incident is a **known scanner's** only when its address is a scanner **and** the incident is
+itself only scanning: no password guessing, nothing past *looking around* on the path of an attack,
+no chain, not a critical severity, no verdict of yours that it is a threat and no AI reading that
+it is an attack. Such an incident counts as one AresGate is unsure of, so it goes to the
+background and no AI is spent on it. The moment the same address does more, its new incidents are
+not known scanner's, and it turns.
+
+Incidents say which they are with a badge: **Scanner** (radar), **Attack** and **Scanned, then
+attacked**. In Incidents, `scanner:yes` finds the ones that are a known scanner's scanning
+(`scanner:no` the rest). On an incident's page, **This address as a scanner** says where the address
+stands and why, and lets you say it **is a scanner** or to **keep its alerts loud**; either is your
+word and comes before what was learned, and **Take my word back** returns it to what was learned.
+Your word that it is a scanner never sets aside what it does beyond scanning.
+
 ## If it is still too noisy
 
 The Threats page is meant to hold only what could be a real attack. If it holds more than that for
@@ -488,7 +525,10 @@ None of them throws anything away: the logs and the incidents are always there.
    page makes once you have closed most of a kind's incidents, stops it for good.
    [Kinds of incident](#kinds-of-incident) says how it is offered, and that it is never done for
    you.
-5. **Answer the [Review](#reviewing-what-the-ai-decided) page.** Disagreeing with the AI is told to
+5. **Let it learn the scanners** ([Scanners AresGate has learned](#scanners-aresgate-has-learned)).
+   Say an address is a scanner on its incident or on the Known scanners page, and what it only
+   scans is set aside from then on.
+6. **Answer the [Review](#reviewing-what-the-ai-decided) page.** Disagreeing with the AI is told to
    it the next time, so its judgement of your network improves.
 
 If the page is quiet, but you want to be sure nothing real is hiding, the **background** lane lists
@@ -503,6 +543,8 @@ every kind that was set aside, and a kind that **changed since it was judged** s
 - **Incidents** can be narrowed to a lane or a kind, each incident says its lane, and changing every
   incident that matches a search includes the lane and kind in it.
 - A **kind** has its own page, and an incident links to its kind.
+- **Known scanners** (from the Threats page) lists the addresses that scanned, newest first, and
+  the badge on an incident says whether it is only a scanner's scanning.
 - What the **threat hunter** flagged among the incidents going on is listed under the chains, with
   what it suggests and a link to all of them (`hunted:yes` in Incidents). It is the hunter's
   opinion, shown beside AresGate's own: it never moves an incident from one lane to another. See
@@ -521,7 +563,9 @@ The API, all under `/api` and signed in:
 | `POST /threats/families/{id}/judge` | Has the AI judge the kind now. |
 | `POST /threats/families/{id}/suggestion/dismiss` | Says not now to what is offered about the kind. The offer itself is `suggestion` on the kind and `suggestions` on the overview; taking it is `PUT …/call`. |
 | `GET` and `PUT /threat-settings`, `POST /threat-settings/preview` | The settings, and what saving them would do. |
-| `GET /incidents?lane=…&family=…` | The incident list takes repeatable `lane` and a `family`. Each incident carries `hunter`, what the threat hunter's last run said of it, if anything, and the search takes `hunted:yes`. |
+| `GET /incidents?lane=…&family=…` | The incident list takes repeatable `lane` and a `family`. Each incident carries `hunter`, what the threat hunter's last run said of it, if anything, and the search takes `hunted:yes`. It also carries `nature` (`scanner`, `attack` or `turned`, or null) and `probe`, what was learned of its address, and the search takes `scanner:yes`. |
+| `GET /probes?status=…&q=…` | The addresses AresGate has seen scan, the most recently seen first (`limit`, `offset`), with how many are in each standing (`counts`) and how many incidents going on are set aside (`set_aside`). Each says why it stands as it does. |
+| `PUT /probes/{address}/call` | Your word on an internet address: `scanner`, `loud` or `null` to take it back. It is audited, and the incidents of the address follow at once. |
 | `GET /review?state=waiting\|decided\|answered` | The AI's decisions in one list (`limit`, `offset`), with the counts of all three, how often you agreed (`standing`) and the mode. |
 | `GET /review/summary` | How many decisions wait, for the menu. |
 | `POST /review/{incident\|family}/{id}` | Agree, disagree (with a `reason`, and `keep_kind` for a kind that was set aside) or `undo`. |
@@ -532,7 +576,7 @@ The API, all under `/api` and signed in:
 
 Incident details also carry `path` (how it travelled), each conversation end a `name_from` (`program`
 or `dns`) and each conversation a `purpose`, and the log list `twin_of` and `also_reported_by`.
-The assistant and the agents can ask `who_is` (an address's reverse name) and `attack_chains`.
+The assistant and the agents can ask `who_is` (an address's reverse name), `attack_chains` and `scanners` (what was learned of an address as a scanner, or the ones that scanned and then attacked).
 
 The code is in `app/threats/` (`families.py`, `stages.py`, `calls.py`, `explain.py`, `overview.py`,
 `settings.py`, `drift.py`, which notices a kind that changed since it was judged, `learning.py`, which offers what you keep deciding, and `chains.py`, which links the incidents of an attack across two devices on

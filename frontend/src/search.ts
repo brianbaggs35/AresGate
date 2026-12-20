@@ -48,6 +48,7 @@ export const SEARCH_EXAMPLES: readonly SearchExample[] = [
   { text: 'device:nas', meaning: 'It involves a device with this name, maker or hardware address' },
   { text: 'banned:yes', meaning: 'An integration banned the address' },
   { text: 'hunted:yes', meaning: 'The threat hunter flagged it in its last run' },
+  { text: 'scanner:yes', meaning: 'Only a known scanner scanning, which is set aside' },
   {
     text: 'since:6h',
     meaning: 'Going on in the last 6h, 2d, 1w, or since today, yesterday or a date',

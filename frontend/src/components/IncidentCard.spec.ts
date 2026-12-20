@@ -101,6 +101,17 @@ describe('IncidentCard', () => {
     expect(wrapper.find('[data-test="ai-chip"]').exists()).toBe(false)
   })
 
+  it('says when it is only a known scanner’s scanning, or an attack, and nothing otherwise', async () => {
+    const scanner = await show({ nature: 'scanner' })
+    expect(scanner.text('nature-chip-scanner')).toBe('Scanner')
+
+    const turned = await show({ nature: 'turned' })
+    expect(turned.text('nature-chip-turned')).toBe('Scanned, then attacked')
+
+    const none = await show({})
+    expect(none.wrapper.find('[data-test^="nature-chip"]').exists()).toBe(false)
+  })
+
   it('says which hunter flagged it, beside what AresGate makes of it', async () => {
     const hunter = {
       agent_id: 3,

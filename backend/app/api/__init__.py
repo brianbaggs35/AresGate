@@ -37,6 +37,7 @@ from app.api import (
     metrics,
     noise,
     passkeys,
+    probes,
     retention_settings,
     review,
     searches,
@@ -94,6 +95,7 @@ api_router.include_router(views.router)
 api_router.include_router(trust.router)
 api_router.include_router(verdicts.router)
 api_router.include_router(noise.router)
+api_router.include_router(probes.router)
 api_router.include_router(chains.router)
 api_router.include_router(threats.router)
 api_router.include_router(threat_intel.router)

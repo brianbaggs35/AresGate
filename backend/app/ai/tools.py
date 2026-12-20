@@ -54,11 +54,14 @@ from app.models import (
     IncidentChain,
     IntegrationConnection,
     IntelSubject,
+    ProbeSource,
     VerdictRule,
 )
 from app.nvd import cves
 from app.nvd import said as nvd_said
 from app.nvd import store as nvd_store
+from app.probes import learning
+from app.probes import said as scanner_said
 
 MAX_ITEMS: Final = 10
 MAX_ALERTS: Final = 20
@@ -1202,6 +1205,49 @@ def trusted(db: Session, redactor: Redactor, args: Args, now: datetime) -> Found
     return Found(lines, [], _plural(len(found), "trust decision"))
 
 
+# -- the addresses that scan
+
+
+def scanners(db: Session, redactor: Redactor, args: Args, now: datetime) -> Found:
+    """What AresGate has learned of the internet addresses that scan the network: for one address
+    (``name``), its history, or without one the scanners seen most lately and the addresses that
+    scanned and then tried to get in, which are the ones to look at."""
+    del now
+    if args.name:
+        address = read_address(args.name)
+        if address is None:
+            return Found(["Give the address to look up, such as 203.0.113.7."], [], "no address")
+        shown = redactor.address(str(address))
+        row = db.get(ProbeSource, str(address))
+        if row is None or not (row.scans or row.owner_call):
+            return Found(
+                [f"AresGate has no scanning history for {shown}: it hasn't seen it scan."],
+                [],
+                f"no scanning history for {shown}",
+            )
+        return Found([scanner_said.line(row, shown) + "."], [], f"the scanning history of {shown}")
+    limit = _between(args.limit, 5, 1, MAX_ITEMS)
+    lines: list[str] = []
+    for status, heading in (
+        (learning.TURNED, "Scanned, then tried to get in (the ones to look at):"),
+        (learning.SCANNER, "Known scanners, seen most lately:"),
+    ):
+        found = list(
+            db.scalars(
+                select(ProbeSource)
+                .where(ProbeSource.status == status)
+                .order_by(ProbeSource.last_seen_at.desc())
+                .limit(limit)
+            )
+        )
+        if found:
+            lines.append(heading)
+            lines += [f"- {scanner_said.line(row, redactor.address(row.address))}" for row in found]
+    if not lines:
+        return Found(["AresGate hasn't learned of any scanner yet."], [], "no scanners learned")
+    return Found(lines, [], "the scanners AresGate has learned")
+
+
 TOOLS: Final[Sequence[Tool]] = (
     Tool(
         "open_incidents",
@@ -1300,6 +1346,13 @@ TOOLS: Final[Sequence[Tool]] = (
         "has seen it exploited and what it is. Only for a CVE an incident named. Uses: name, for "
         "the CVE, such as CVE-2021-44228.",
         vulnerability,
+    ),
+    Tool(
+        "scanners",
+        "What AresGate has learned of the internet addresses that scan the network: the history of "
+        "one address, or the known scanners and the ones that scanned and then tried to get in. "
+        "Uses: name, for an address, or nothing for the lists; limit (1-10, default 5).",
+        scanners,
     ),
     Tool(
         "who_is",

@@ -337,6 +337,25 @@ export interface DecisionsRecord {
   decisions: number
 }
 
+/** What AresGate has learned of an address that scanned, as `createScanners()` keeps it. The
+ * incidents of a known scanner that are only scanning are flagged, as the worker does. */
+export interface ScannerRequest {
+  address: string
+  status?: 'watching' | 'scanner' | 'turned' | 'loud'
+  scans?: number
+  days?: number
+  ports?: number
+  others?: number
+  escalations?: number
+  owner_call?: 'scanner' | 'loud' | null
+  internet_scanner?: boolean
+}
+
+/** How many addresses `createScanners()` kept. */
+export interface ScannersRecord {
+  scanners: number
+}
+
 /** How much of what the AI decides waits for the owner. */
 export interface ReviewSettingsRequest {
   mode?: 'all' | 'uncertain' | 'auto'
@@ -598,6 +617,14 @@ export class Harness {
     return this.api
       .post('/api/__test__/factories/decisions', { data: { decisions } })
       .then((response) => readJson<DecisionsRecord>(response, 'Recording decisions'))
+  }
+
+  /** Keeps what AresGate learned of addresses that scanned, and flags the incidents of the known
+   * scanners among them. */
+  createScanners(scanners: ScannerRequest[]): Promise<ScannersRecord> {
+    return this.api
+      .post('/api/__test__/factories/scanners', { data: { scanners } })
+      .then((response) => readJson<ScannersRecord>(response, 'Recording scanners'))
   }
 
   /** Sets how much of what the AI decides waits for the owner, as Settings > Review does. */

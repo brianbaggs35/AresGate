@@ -30,6 +30,12 @@ class TestWhyItIsWhereItIs:
         assert "20% sure" in line
         assert "below the 35%" in line
 
+    def test_one_that_is_only_a_known_scanners_scanning_says_so(self) -> None:
+        [line] = said(confidence=80, scanner=True)
+
+        assert "learned only ever scans the internet" in line
+        assert "stops being set aside" in line
+
     def test_the_bar_it_fell_short_of_is_the_one_its_devices_moved(self) -> None:
         [lower] = said(confidence=20, importance=1, tuning=Tuning(important_drop=10))
         [higher] = said(confidence=40, importance=-1, tuning=Tuning(low_raise=10))

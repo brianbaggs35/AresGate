@@ -79,6 +79,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: 'Threats' },
       },
       {
+        path: 'scanners',
+        name: 'scanners',
+        component: () => import('@/views/ScannersView.vue'),
+        meta: { title: 'Threats' },
+      },
+      {
         path: String.raw`chains/:id(\d+)`,
         name: 'chain',
         component: () => import('@/views/ChainView.vue'),

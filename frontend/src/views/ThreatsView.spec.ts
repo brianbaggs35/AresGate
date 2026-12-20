@@ -145,6 +145,7 @@ describe('ThreatsView', () => {
     expect(find('funnel-sentence').text()).toContain('70,412 reports')
     expect(find('coverage').text()).toBe('7 of 9 kinds have been judged. 2 are waiting for the AI.')
     expect(find('kinds-link').attributes('href')).toBe('/threats/kinds')
+    expect(find('scanners-link').attributes('href')).toBe('/threats/scanners')
     expect(find('tune-link').attributes('href')).toBe('/settings/threat-detection')
   })
 

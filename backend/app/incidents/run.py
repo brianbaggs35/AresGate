@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import wakeups
 from app.incidents import engine, evidence
 from app.models import utcnow
+from app.probes import learning
 from app.threats import chains, drift, families
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,10 @@ def correlate_once(new_session: Callable[[], Session]) -> engine.Result:
         chains.link(db, utcnow())
         # Kinds of incident that differ from what they were when judged are marked.
         drift.detect(db, utcnow())
-        if result.created or result.updated or result.merged:
+        # Addresses that only ever scan are learned from, and the incidents that are only their
+        # scanning are marked as such.
+        marked = learning.pass_once(db, utcnow())
+        if result.created or result.updated or result.merged or marked:
             wakeups.notify(db, wakeups.INCIDENTS)
         db.commit()
     if result.events or result.merged:
