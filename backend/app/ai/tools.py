@@ -72,6 +72,7 @@ MAX_DEVICES: Final = 5
 MAX_PORTS: Final = 15
 MAX_PACKAGES: Final = 20
 WHEN: Final = "%Y-%m-%d %H:%M"
+NO_ADDRESS: Final = "Give the address to look up, such as 203.0.113.7."
 # The incidents that still need someone: not settled, and not quieted by the owner's verdicts.
 ACTIVE: Final = ("open", "investigating")
 # How many days before a window say what is usual, how many ports are looked at for a change, how
@@ -734,7 +735,7 @@ def reputation(db: Session, redactor: Redactor, args: Args, now: datetime) -> Fo
     what the owner has ruled of it, which stands over the report."""
     address = read_address(args.name or "")
     if address is None:
-        return Found(["Give the address to look up, such as 203.0.113.7."], [], "no address given")
+        return Found([NO_ADDRESS], [], "no address given")
     shown = redactor.address(str(address))
     if not address.is_global:
         return Found(
@@ -1116,7 +1117,7 @@ def who_is(db: Session, redactor: Redactor, args: Args, now: datetime) -> Found:
     address is shown as the redactor shows it."""
     address = read_address(args.name or "")
     if address is None:
-        return Found(["Give the address to look up, such as 203.0.113.7."], [], "no address given")
+        return Found([NO_ADDRESS], [], "no address given")
     shown = redactor.address(str(address))
     if not address.is_global:
         return Found(
@@ -1216,7 +1217,7 @@ def scanners(db: Session, redactor: Redactor, args: Args, now: datetime) -> Foun
     if args.name:
         address = read_address(args.name)
         if address is None:
-            return Found(["Give the address to look up, such as 203.0.113.7."], [], "no address")
+            return Found([NO_ADDRESS], [], "no address")
         shown = redactor.address(str(address))
         row = db.get(ProbeSource, str(address))
         if row is None or not (row.scans or row.owner_call):
