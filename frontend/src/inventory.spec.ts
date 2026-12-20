@@ -99,7 +99,7 @@ describe('what the address of the page says', () => {
   it('is written and read back as the same filters', () => {
     const filters = { ...NO_FILTERS, status: 'online' as const, q: 'tv', sources: ['ntopng'] }
 
-    expect(filtersOf(routeQuery(filters) as LocationQuery)).toEqual(filters)
+    expect(filtersOf(routeQuery(filters))).toEqual(filters)
   })
 })
 

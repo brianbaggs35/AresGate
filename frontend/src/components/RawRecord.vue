@@ -18,7 +18,7 @@ const props = defineProps<{
 
 const headingId = useId()
 // Read only where there is a record to show.
-const text = computed(() => rawText(props.raw as Record<string, unknown>))
+const text = computed(() => rawText(props.raw))
 const tokens = computed(() => jsonTokens(text.value))
 </script>
 
