@@ -17,6 +17,12 @@ Every release's notes are here, newest first. The format follows
   their latest releases. TypeScript stays on 6.0.3, and Sass stays on 1.x because Vite doesn't
   accept Sass 2 yet.
 
+### Fixed
+
+- **A code scanning note about an unused variable is gone.** `PROVIDER` in the VirusTotal module
+  is read by other modules but wasn't in the module's list of names it offers (`__all__`), so
+  CodeQL took it for unused. It is in the list now. Nothing about how VirusTotal is asked changes.
+
 ## 0.2.4
 
 ### Changed

@@ -26,7 +26,17 @@ from app.intel.answers import (
 )
 from app.intel.subjects import Subject
 
-__all__ = ["Answer", "Failed", "Judgement", "Limited", "Report", "Reported", "Throttled", "Unknown"]
+__all__ = [
+    "PROVIDER",
+    "Answer",
+    "Failed",
+    "Judgement",
+    "Limited",
+    "Report",
+    "Reported",
+    "Throttled",
+    "Unknown",
+]
 
 PROVIDER = "virustotal"
 KEY_HEADER = "x-apikey"
