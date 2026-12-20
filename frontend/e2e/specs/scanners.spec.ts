@@ -76,7 +76,9 @@ test.describe('Known scanners', () => {
     harness,
     scanners,
   }) => {
-    await harness.createScanners([{ address: SCANNER, status: 'watching', scans: 1, days: 1 }])
+    await harness.createScanners([
+      { address: SCANNER, status: 'watching', scans: 1, days: 1, ports: 1 },
+    ])
     await scanners.goto()
     const card = scanners.card(SCANNER)
 
