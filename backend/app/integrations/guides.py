@@ -424,7 +424,7 @@ WAZUH = Guide(
             intro=(
                 "AresGate signs in to the manager's API (HTTPS, port 55000) with a user name and "
                 "password, and asks which agents are reporting. Give it a user that may only read "
-                "agents, not the administrator."
+                "agents, not the administrator. Wazuh 4 and Wazuh 5 both work."
             ),
             steps=(
                 Step(
@@ -445,6 +445,10 @@ WAZUH = Guide(
                         Fill(label="Username", value="aresgate"),
                         Fill(label="Password", value="A long random one."),
                     ),
+                    watch=(
+                        "Wazuh 5 calls the dashboard's section API access control, and its pages "
+                        "create users with POST /security/users."
+                    ),
                     inferred=(
                         "Wazuh's pages describe the API call. The dashboard's Users tab is beside "
                         "the Roles mapping tab in the same section, but no page found walks "
@@ -462,9 +466,11 @@ WAZUH = Guide(
                     fills=(Fill(label="Role", value="agents_readonly"),),
                     watch=(
                         "A user with no role can sign in, and the API then lists no agents to "
-                        "it, not even the manager, instead of refusing. The connection test says "
-                        "so, and the Agents collector reports the same, but a user that is "
-                        "missing its role looks like a working one until then."
+                        "it instead of refusing. The connection test says so, and the Agents "
+                        "collector reports the same, but a user that is missing its role looks "
+                        "like a working one until then. (Wazuh 4 lists the manager as agent 000 "
+                        "to a user with the role. Wazuh 5 doesn't, so AresGate asks it what the "
+                        "user may do when it lists no agents.)"
                     ),
                     inferred=(
                         "The pages found don't show which button links a role to a user. The "
@@ -506,13 +512,15 @@ WAZUH = Guide(
             ),
         ),
         Part(
-            title="Indexer: the alerts, vulnerabilities and inventory",
+            title="Indexer: the alerts or findings, vulnerabilities and inventory",
             connection="indexer",
             intro=(
-                "The alerts, the vulnerabilities and the inventory of each machine are read from "
-                "the Wazuh indexer (HTTPS, port 9200) with a user name and password, from the "
-                "wazuh-alerts-* and wazuh-states-* indices. Make a user that can only read "
-                "those, rather than using admin."
+                "The alerts (which Wazuh 5 replaces with findings), the vulnerabilities and the "
+                "inventory of each machine are read from the Wazuh indexer (HTTPS, port 9200) "
+                "with a user name and password, from the wazuh-alerts-* (Wazuh 4) or "
+                "wazuh-findings-v5-* (Wazuh 5) indices and the wazuh-states-* indices. Make a "
+                "user that can only read those, rather than using admin. AresGate tells which "
+                "Wazuh it is by looking, so there is nothing to set."
             ),
             steps=(
                 Step(
@@ -524,21 +532,28 @@ WAZUH = Guide(
                         Fill(label="Username", value="aresgate"),
                         Fill(label="Password", value="A long random one."),
                     ),
+                    watch=(
+                        "Wazuh 5 has the same pages under Indexer management, Users and data "
+                        "access."
+                    ),
                 ),
                 Step(
                     title="Create a read-only role",
                     detail=(
                         "Click Create role and give it a name, such as aresgate_alerts. Add an "
-                        "index permission with the index patterns wazuh-alerts-* and "
-                        "wazuh-states-* and the read permission. Leave Cluster permissions "
-                        "empty: AresGate only searches those indices. Made this role before "
+                        "index permission with the read permission and two index patterns: "
+                        "wazuh-alerts-* on Wazuh 4 or wazuh-findings-v5-* on Wazuh 5, and "
+                        "wazuh-states-*. Leave Cluster permissions empty: AresGate only "
+                        "searches those indices. Made this role before upgrading to Wazuh 5? "
+                        "Add wazuh-findings-v5-* to it. Made it before "
                         "AresGate read the vulnerabilities and the inventory? Open it and add "
                         "the second pattern, wazuh-states-*: the Test button says when it is "
                         "missing."
                     ),
                     menu=(INDEXER, "Security", "Roles"),
                     fills=(
-                        Fill(label="Index", value="wazuh-alerts-*"),
+                        Fill(label="Index (Wazuh 4)", value="wazuh-alerts-*"),
+                        Fill(label="Index (Wazuh 5)", value="wazuh-findings-v5-*"),
                         Fill(label="Index", value="wazuh-states-*"),
                         Fill(label="Index permissions", value="read"),
                     ),
@@ -601,6 +616,17 @@ WAZUH = Guide(
         ),
     ),
     sources=(
+        Source(
+            title="Wazuh indexer source: the findings of Wazuh 5 and their fields",
+            url=(
+                "https://github.com/wazuh/wazuh-indexer-plugins/blob/v5.0.0/plugins/setup/src/"
+                "main/resources/templates/streams/findings.json"
+            ),
+        ),
+        Source(
+            title="Wazuh: findings (Wazuh 5)",
+            url="https://documentation.wazuh.com/current/user-manual/data-analysis/findings.html",
+        ),
         Source(
             title="Wazuh: getting started with the server API",
             url="https://documentation.wazuh.com/current/user-manual/api/getting-started.html",

@@ -428,7 +428,7 @@ WAZUH = IntegrationDef(
         ConnectionDef(
             key="indexer",
             label="Indexer",
-            summary="The Wazuh indexer, which keeps the alerts for searching.",
+            summary="The Wazuh indexer, which keeps the alerts (Wazuh 5: findings) for searching.",
             url_example="https://192.168.1.3:9200",
             allow_http=False,
             fields=(

@@ -410,6 +410,20 @@ class TestWazuh:
 
         assert len(body(answer)["hits"]["hits"]) == 5
 
+    def test_each_version_refuses_the_search_for_what_the_other_keeps(self) -> None:
+        five = stand_ins.wazuh(
+            "a-user", "a-password", findings=stand_ins.sample_wazuh_findings(self.now)
+        )
+
+        found = five(post("/wazuh-findings-v5-*/_search", {}, **self.login))
+        refused = [
+            five(post("/wazuh-alerts-*/_search", {}, **self.login)),
+            self.handler()(post("/wazuh-findings-v5-*/_search", {}, **self.login)),
+        ]
+
+        assert len(body(found)["hits"]["hits"]) == 3
+        assert [answer.status for answer in refused] == [403, 403]
+
     @pytest.mark.parametrize(
         ("path", "count"),
         [

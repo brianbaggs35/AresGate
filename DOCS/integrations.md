@@ -459,16 +459,19 @@ yet.
 
 ## Wazuh
 
-Wazuh has two connections, each with its own address and sign-in:
+AresGate works with Wazuh 4 and Wazuh 5, and tells which one it is talking to by looking, so there
+is nothing to set. Wazuh has two connections, each with its own address and sign-in:
 
 - **Manager API** (port 55000): create an API user for AresGate in the dashboard (Server
   management, Security, Users) and link the `agents_readonly` role to it, rather than using the
   administrator.
 - **Indexer** (port 9200): create an internal user, and a role with the index permission `read`
-  on `wazuh-alerts-*` and `wazuh-states-*` and no cluster permission, mapped to that user, rather
-  than using `admin`. The indexer's users are separate from the manager API's. The second pattern
-  is for the vulnerabilities and the inventory: a user that may read only the alerts still gets
-  them, and the two collectors that read the others say what to allow.
+  on `wazuh-alerts-*` (Wazuh 4) or `wazuh-findings-v5-*` (Wazuh 5), and on `wazuh-states-*`, with
+  no cluster permission, mapped to that user, rather than using `admin`. The indexer's users are
+  separate from the manager API's. The last pattern is for the vulnerabilities and the inventory: a
+  user that may read only the alerts or findings still gets them, and the two collectors that read
+  the others say what to allow. On Wazuh 5 the users and roles are under Indexer management, Users
+  and data access.
 
 Both use HTTPS with a certificate Wazuh made in a default install, so see
 [Certificates are verified](#what-aresgate-will-connect-to) below. A Let's Encrypt certificate on
@@ -488,11 +491,33 @@ one these two answer with:
 
 ### Alerts
 
-Every minute AresGate searches the indexer's `wazuh-alerts-*` indices for the alerts of the last
-half hour (the newest 500) and keeps each as an event (`alert`): when it was raised, the rule and
-the level Wazuh rates it at, the host (agent) it is about, the source address and port Wazuh's
-decoders found in the log line, and Wazuh's own record of it, including the log line itself. An
-alert is stored once however often it is read, by its document's id in the index.
+Every minute AresGate searches the indexer for the alerts of the last half hour (the newest 500)
+and keeps each as an event (`alert`): when it was raised, the rule and the level Wazuh rates it at,
+the host (agent) it is about, the source address and port in the log line, and Wazuh's own record of
+it, including the log line itself. An alert is stored once however often it is read, by its
+document's id in the index.
+
+#### Wazuh 4 and Wazuh 5
+
+Wazuh 4 writes alerts to the `wazuh-alerts-*` indices. Wazuh 5 has no alerts: its detection engine
+writes a **finding** to `wazuh-findings-v5-*` for each event a rule matches. AresGate asks for
+findings first and reads them if the indexer has any; otherwise it reads the alerts. A user refused
+one of the two is only reported as refused when it is refused the other too, so a role written for
+either version works. A finding is kept like an alert, with these differences:
+
+- Its level is a word, `informational`, `low`, `medium`, `high` or `critical`, and is used as it is.
+- Its rule is named by `title`, and its id is a UUID, so the summary leaves the id out.
+- Its fields are the Elastic Common Schema's (`source.ip`, `destination.port`, `user.name`,
+  `event.original` for the log line).
+- A finding often doesn't say the agent's address. The destination is then the address the manager
+  lists for the agent, so connect the manager too.
+
+The manager API is used the same way on both. Wazuh 5's manager doesn't list itself as agent `000`,
+so when it lists no agents AresGate asks it what the user may do
+(`GET /security/users/me/policies`) to tell an empty installation from a missing role. The
+vulnerabilities and the inventory are in `wazuh-states-*` on both.
+
+#### How alerts are read
 
 - **How serious.** Wazuh's levels run from 0 to 16. Up to 3 is routine (ignored, a notification,
   a login that worked) and shows as info, 4 to 6 as low (errors, a low relevance attack), 7 to 10
@@ -504,9 +529,9 @@ alert is stored once however often it is read, by its document's id in the index
   SSH login failed from. Its destination is the one the line names (`dstip`), or else the host
   that raised it, so an alert can be matched with the firewall's and Suricata's events about that
   host.
-- **What the user needs.** For the alerts, read access to the `wazuh-alerts-*` indices and nothing
-  else: the index permission `read`, and no cluster permission (the vulnerabilities and the
-  inventory below also read `wazuh-states-*`). The manager's API doesn't give alerts, so
+- **What the user needs.** For the alerts, read access to the `wazuh-alerts-*` indices (Wazuh 5:
+  `wazuh-findings-v5-*`) and nothing else: the index permission `read`, and no cluster permission
+  (the vulnerabilities and the inventory below also read `wazuh-states-*`). The manager's API doesn't give alerts, so
   this is the only place AresGate reads them. The connection test makes the same search as the
   collector (asking for no alerts), so a test that passes means the collector is allowed what it
   does. It doesn't ask the indexer's root page for the version, which needs the cluster
@@ -516,7 +541,8 @@ alert is stored once however often it is read, by its document's id in the index
   is HTTP 403, and the indexer's reply names the permission, such as
   `indices:data/read/search`; the test passes on that name and nothing else the indexer said.
   The usual causes are a user that isn't mapped to its role (Mapped users) and an index pattern
-  that doesn't match `wazuh-alerts-*`.
+  that doesn't match `wazuh-alerts-*` (Wazuh 5: `wazuh-findings-v5-*`). After upgrading Wazuh 4
+  to 5, add the findings pattern to the role.
 - **A user made before the vulnerabilities and the inventory were read.** Its role has only
   `wazuh-alerts-*`, so the alerts still arrive and the two collectors that read `wazuh-states-*`
   fail with HTTP 403. The test makes that search too and, when it is refused, still passes (the
@@ -535,11 +561,11 @@ are in each state (`active`, `disconnected`, `pending`, `never_connected`) is ke
 info event (`agent`, "laptop (192.168.1.41) stopped reporting to Wazuh"), dated by when the
 manager last heard from it, since a host that stops reporting is the first thing an intruder with
 the run of it may do. It is stored once; an agent that reports again and goes quiet again is a
-new event. The manager itself, which the API lists as agent `000`, is not counted. The user needs
+new event. The manager itself, which Wazuh 4 lists as agent `000`, is not counted. The user needs
 a role that may read agents, such as `agents_readonly`. A user without one signs in without
-trouble, and the API answers 200 with an empty list instead of refusing, so the manager's own
-agent `000` missing from the list is how the connection test and the Agents collector tell, and
-say so, rather than counting zero agents every minute.
+trouble, and the API answers 200 with an empty list instead of refusing, so when the list is empty
+the connection test and the Agents collector ask the manager what the user may do, and say the role
+is missing unless it may read agents, rather than counting zero agents every minute.
 
 Each agent is also listed on the [Assets page](ui.md#assets) as a machine, by the name and IP
 address Wazuh has for it (the manager gives no hardware address): an active agent was heard from
@@ -587,6 +613,17 @@ What was worked out rather than read: that `data.srcip`, `data.dstip` and `data.
 where the decoders put an address (they vary by decoder, so an alert without them is kept without
 an address), and that an agent's `lastKeepAlive` always carries a zone, as the specification's
 examples do (one that doesn't is left out).
+
+**Wazuh 5 has not been tried against a running installation.** It was built from Wazuh's release
+5.0 sources: the
+[findings data stream's template](https://github.com/wazuh/wazuh-indexer-plugins/blob/v5.0.0/plugins/setup/src/main/resources/templates/streams/findings.json)
+and the
+[state templates](https://github.com/wazuh/wazuh-indexer-plugins/tree/v5.0.0/plugins/setup/src/main/resources/templates/states)
+in `wazuh-indexer-plugins`, the
+[API specification](https://github.com/wazuh/wazuh/blob/v5.0.0/api/api/spec/spec.yaml) and its
+default roles in `wazuh`, and the
+[documentation's pages](https://github.com/wazuh/wazuh-documentation/tree/5.0/source) on findings,
+rules and users. It is tested against a stand-in built from those.
 
 ### Vulnerabilities
 

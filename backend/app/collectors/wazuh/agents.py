@@ -17,8 +17,13 @@ zone on every version isn't known, so one that doesn't is left out.
 
 Tried against a Wazuh 4.14.1 manager: a user with no role signs in and gets 200 and an empty list
 from ``GET /agents`` (the API filters what a role doesn't allow instead of refusing), and one with
-``agents_readonly`` gets the manager itself, agent ``000``. So a list with nothing in it means the
-user can't read agents, and is reported as such."""
+``agents_readonly`` gets the manager itself, agent ``000``.
+
+Wazuh 5's manager no longer counts itself as an agent, so one with no agents enrolled lists none
+to anyone. A list with nothing in it therefore means the user can't read agents unless
+``GET /security/users/me/policies`` says it may (``agent:read`` on ``agent:id:*``), and is reported
+as such. Read from the API's source and specification at release 5.0.0, not tried against a
+running Wazuh 5."""
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -85,9 +90,11 @@ async def _rows(context: Context) -> list[object]:
     rows = probes.wazuh_agent_rows(reply)
     if rows is None:
         raise CollectorFailed(probes.unexpected(PRODUCT).message)
-    if not rows:
-        # The manager lists itself to a user who may read agents, so a list with nothing in it is
-        # a user who may not, which would otherwise look like a network with no agents.
+    if not rows and not await probes.may_read_agents(
+        context.client, {"Authorization": f"Bearer {token}"}
+    ):
+        # A user who may not read agents is listed none, which would otherwise look like a
+        # network with no agents (see ``probes.wazuh_manager``).
         raise CollectorFailed(probes.NO_AGENTS_LISTED)
     return rows
 

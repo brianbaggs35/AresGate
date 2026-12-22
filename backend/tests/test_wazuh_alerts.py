@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -7,14 +8,20 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.collectors import registry as collectors
-from app.collectors.wazuh.alerts import LIMIT, WINDOW, Alerts, parse
+from app.collectors.wazuh.alerts import LIMIT, WINDOW, Alerts, parse, parse_findings
+from app.collectors.wazuh.indexer import Listed
 from app.config import Settings
 from app.events.event import Severity
 from app.integrations import probes
-from app.models import Event, utcnow
-from e2e.stand_ins import sample_wazuh_agents, sample_wazuh_alerts, wazuh
+from app.models import Event, HostListing, utcnow
+from e2e.stand_ins import (
+    sample_wazuh_agents,
+    sample_wazuh_alerts,
+    sample_wazuh_findings,
+    wazuh,
+)
 from tests.opnsense import answering, collect, health
-from tests.stubs import Answer, Certificate, Serve, StubServer, make_certificate
+from tests.stubs import Answer, Certificate, Seen, Serve, StubServer, make_certificate
 from tests.wazuh import PASSWORD, USER, connect
 
 NOW = datetime(2026, 10, 26, 10, 12, 3, 482000, tzinfo=UTC)
@@ -212,6 +219,13 @@ class TestReadingAlerts:
         assert Alerts.timeout >= Alerts.interval
 
 
+def of_wazuh_4(reply: object) -> Callable[[Seen], Answer]:
+    """An indexer of Wazuh 4: it answers this to a search of the alerts and, having no findings,
+    refuses the search for them."""
+    alerts = answering(reply)
+    return lambda seen: Answer(status=403) if "findings" in seen.path else alerts(seen)
+
+
 def stored_events(session: Session) -> list[Event]:
     session.expire_all()
     return list(session.scalars(select(Event).order_by(Event.occurred_at, Event.id)))
@@ -270,7 +284,10 @@ class TestRunningAgainstWazuh:
 
         collect(settings, engine, Alerts())
 
-        [asked] = [item for item in started.seen if item.path.endswith("_search")]
+        findings, asked = [item for item in started.seen if item.path.endswith("_search")]
+        # Wazuh 5's findings are asked for first, and a Wazuh 4 has none for this user.
+        assert (findings.method, findings.path) == ("POST", "/wazuh-findings-v5-*/_search")
+        assert json.loads(findings.body)["sort"] == [{"@timestamp": {"order": "desc"}}]
         assert (asked.method, asked.path) == ("POST", "/wazuh-alerts-*/_search")
         assert asked.headers["authorization"].startswith("Basic ")
         body = json.loads(asked.body)
@@ -300,7 +317,7 @@ class TestRunningAgainstWazuh:
         recent = {**with_source(timestamp=raised), "_id": "a"}
         reply = {"hits": {"hits": [recent, "nonsense", {"_id": "b"}]}}
         certificate = make_certificate()
-        connect(session, settings, serve(answering(reply), certificate).url, certificate)
+        connect(session, settings, serve(of_wazuh_4(reply), certificate).url, certificate)
 
         collect(settings, engine, Alerts())
 
@@ -398,3 +415,189 @@ def test_the_samples_are_alerts_of_wazuh_with_the_agents_they_are_about() -> Non
     assert len({item["_id"] for item in alerts}) == len(alerts)
     assert all(parse([item]) for item in alerts)
     assert {item["_source"]["agent"]["name"] for item in alerts} <= agents  # type: ignore[index]
+
+
+def finding(**changes: Any) -> dict[str, Any]:
+    """A document of a Wazuh 5 findings data stream: a failed login, with these members of the
+    finding changed, or left out when ``None``."""
+    source: dict[str, Any] = {
+        "@timestamp": "2026-10-26T10:12:03.482319808Z",
+        "wazuh": {
+            "agent": {"id": "001", "name": "web1", "host": {"ip": "192.168.1.20"}},
+            "rule": {
+                "id": "d78bd034-8838-4f85-b471-5e8c9a0daf18",
+                "title": "SSH authentication failure",
+                "level": "medium",
+            },
+        },
+        "source": {"ip": "198.51.100.7", "port": 51514},
+        "network": {"transport": "TCP"},
+        "event": {"original": "Failed password for root from 198.51.100.7"},
+    }
+    for key, value in changes.items():
+        if value is None:
+            del source[key]
+        else:
+            source[key] = value
+    return {
+        "_index": ".ds-wazuh-findings-v5-security-000001",
+        "_id": "wz-finding-1",
+        "_source": source,
+    }
+
+
+def of_agent(agent: object, level: str = "low") -> dict[str, Any]:
+    return {"agent": agent, "rule": {"title": "a rule", "level": level}}
+
+
+class TestReadingFindings:
+    def test_a_finding_becomes_an_event(self) -> None:
+        [event] = parse_findings([finding()], {})
+
+        assert (event.source, event.connection, event.kind) == ("wazuh", "indexer", "alert")
+        # The index keeps nanoseconds, which are cut to what a time here holds.
+        assert event.occurred_at == datetime(2026, 10, 26, 10, 12, 3, 482319, tzinfo=UTC)
+        assert event.identity == ("wz-finding-1",)
+        assert event.severity == Severity.MEDIUM
+        assert event.signature == "SSH authentication failure"
+        assert event.summary == "SSH authentication failure on web1 (level medium)"
+        assert (event.src_address, event.src_port) == ("198.51.100.7", 51514)
+        assert (event.dst_address, event.dst_port) == ("192.168.1.20", None)
+        assert event.protocol == "tcp"
+        assert event.raw == finding()["_source"]
+
+    @pytest.mark.parametrize(
+        ("level", "severity"),
+        [
+            ("informational", Severity.INFO),
+            ("low", Severity.LOW),
+            ("Medium", Severity.MEDIUM),
+            ("high", Severity.HIGH),
+            ("critical", Severity.CRITICAL),
+            ("unheard of", Severity.INFO),
+            ("", Severity.INFO),
+        ],
+    )
+    def test_its_level_says_how_serious_it_is(self, level: str, severity: Severity) -> None:
+        [event] = parse_findings([finding(wazuh=of_agent({"name": "web1"}, level))], {})
+
+        assert event.severity == severity
+
+    def test_the_destination_it_names_comes_before_the_hosts_address(self) -> None:
+        [event] = parse_findings([finding(destination={"ip": "192.0.2.10", "port": 443})], {})
+
+        assert (event.dst_address, event.dst_port) == ("192.0.2.10", 443)
+
+    @pytest.mark.parametrize(
+        ("host", "address"),
+        [
+            ({"ip": ["192.168.1.21", "fe80::1"]}, "192.168.1.21"),
+            ({"ip": []}, "192.168.1.99"),
+            ({"ip": 7}, "192.168.1.99"),
+            ({}, "192.168.1.99"),
+        ],
+    )
+    def test_an_agents_address_is_the_findings_or_else_the_managers(
+        self, host: dict[str, object], address: str
+    ) -> None:
+        listed = {"001": Listed("192.168.1.99", NOW)}
+
+        [event] = parse_findings([finding(wazuh=of_agent({"id": "001", "host": host}))], listed)
+
+        assert event.dst_address == address
+
+    def test_a_finding_that_says_little_still_reads(self) -> None:
+        bare = finding(wazuh={"agent": {}}, source=None, network=None)
+
+        [event] = parse_findings([bare], {})
+
+        assert event.summary == "Alert"
+        assert event.signature is None
+        assert (event.src_address, event.dst_address, event.protocol) == (None, None, None)
+
+    def test_an_agent_with_no_name_is_told_by_its_hostname(self) -> None:
+        named = of_agent({"host": {"hostname": "web1.lan"}})
+
+        [event] = parse_findings([finding(wazuh=named)], {})
+
+        assert event.summary == "a rule on web1.lan (level low)"
+
+    @pytest.mark.parametrize(
+        "document",
+        [
+            "nonsense",
+            {"_id": "x"},
+            {"_id": "x", "_source": "nonsense"},
+            finding() | {"_id": ""},
+            finding(**{"@timestamp": None}),
+            finding(**{"@timestamp": "2026-10-26T10:12:03"}),
+        ],
+    )
+    def test_a_hit_that_cant_be_read_is_left_out_and_the_rest_are_kept(
+        self, document: object
+    ) -> None:
+        good = [finding() | {"_id": "a"}, finding() | {"_id": "b"}]
+
+        events = parse_findings([good[0], document, good[1]], {})
+
+        assert [event.identity for event in events] == [("a",), ("b",)]
+
+    def test_the_samples_are_findings_of_wazuh(self) -> None:
+        findings = sample_wazuh_findings(NOW)
+
+        assert len(parse_findings(list(findings), {})) == len(findings)
+
+
+class TestRunningAgainstWazuh5:
+    def test_it_stores_the_findings_of_the_last_half_hour(
+        self, session: Session, settings: Settings, engine: Engine, serve: Serve
+    ) -> None:
+        certificate = make_certificate()
+        started = serve(
+            wazuh(USER, PASSWORD, findings=sample_wazuh_findings(utcnow())), certificate
+        )
+        connect(session, settings, started.url, certificate)
+        # The samples say no address of the agent: the manager listed it.
+        session.add(
+            HostListing(
+                source="wazuh",
+                connection="manager",
+                via="agent",
+                key="001",
+                address="192.168.1.20",
+                state="active",
+                online=True,
+                first_seen_at=NOW,
+                last_seen_at=NOW,
+            )
+        )
+        session.commit()
+
+        collect(settings, engine, Alerts())
+
+        assert health(session).last_items == 2
+        stored = stored_events(session)
+        assert [(item.summary, item.severity, str(item.dst_address)) for item in stored] == [
+            ("Password file changed on web1 (level critical)", 4, "192.168.1.20"),
+            ("SSH authentication failure on web1 (level medium)", 2, "192.168.1.20"),
+        ]
+        # The findings are there, so the alerts are not asked for.
+        assert [item.path for item in started.seen] == ["/wazuh-findings-v5-*/_search"]
+
+        collect(settings, engine, Alerts())
+
+        assert health(session).last_items == 0
+
+    def test_findings_that_are_all_unreadable_say_so(
+        self, session: Session, settings: Settings, engine: Engine, serve: Serve
+    ) -> None:
+        reply = {"_shards": {"total": 1}, "hits": {"hits": [{"_id": "b"}]}}
+        certificate = make_certificate()
+        connect(session, settings, serve(answering(reply), certificate).url, certificate)
+
+        collect(settings, engine, Alerts())
+
+        assert (
+            health(session).last_error
+            == "It answered, but the alerts aren't in a form AresGate reads."
+        )

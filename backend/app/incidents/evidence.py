@@ -31,7 +31,7 @@ CrowdSec: the members of a decision. What a version of a program leaves out is s
 import base64
 import html
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any, Final, NamedTuple, NotRequired, TypedDict
 
 from sqlalchemy import select
@@ -635,16 +635,86 @@ def _mitre(rule: Raw) -> list[Mitre]:
     ]
 
 
-def _wazuh(raw: Raw) -> Evidence | None:
-    """What Wazuh said: the rule, the machine and the log line."""
-    rule = probes.as_object(raw.get("rule")) or {}
-    agent_name, agent_ip = _text(_pick(raw, "agent.name"), 80), _text(_pick(raw, "agent.ip"), 45)
-    host = f"{agent_name} ({agent_ip})" if agent_name and agent_ip else agent_name or agent_ip
-    compliance = (
+def _compliance(rule: Raw) -> Iterator[str]:
+    """The requirements a Wazuh rule is mapped to, as ``standard: requirement``."""
+    return (
         f"{standard}: {requirement}"
         for standard in ("pci_dss", "gdpr", "hipaa", "nist_800_53", "tsc")
         for requirement in _words(rule.get(standard))[:3]
     )
+
+
+def _finding_mitre(rule: Raw) -> list[Mitre]:
+    """The techniques of a Wazuh 5 rule, which keeps the ids and names of its techniques and of
+    its tactics apart, matched to each other as Wazuh 4's are."""
+    mitre = probes.as_object(rule.get("mitre"))
+    if mitre is None:
+        return []
+    return _mitre(
+        {
+            "mitre": {
+                "id": _pick(mitre, "technique.id"),
+                "technique": _pick(mitre, "technique.name"),
+                "tactic": _pick(mitre, "tactic.name"),
+            }
+        }
+    )
+
+
+def _wazuh_finding(raw: Raw, rule: Raw) -> Evidence | None:
+    """What a Wazuh 5 finding says: the rule, the machine and the log line."""
+    name = _text(_pick(raw, "wazuh.agent.name"), 80)
+    addresses = _words(_pick(raw, "wazuh.agent.host.ip") or [])
+    host = f"{name} ({addresses[0]})" if name and addresses else name
+    host = host or (addresses[0] if addresses else "")
+    return _finish(
+        facts=_facts(
+            [
+                ("Rule", rule.get("title")),
+                ("Rule ID", rule.get("id")),
+                ("Level", rule.get("level")),
+                ("Integration", _pick(raw, "wazuh.integration.name")),
+                ("Decoder", ", ".join(_words(_pick(raw, "wazuh.integration.decoders") or []))),
+                ("Log source", _pick(raw, "wazuh.protocol.location")),
+                ("Manager", _pick(raw, "wazuh.cluster.node")),
+                ("File", _pick(raw, "file.path")),
+                ("Action", _pick(raw, "event.action")),
+                ("Outcome", _pick(raw, "event.outcome")),
+                ("Address in the log", _pick(raw, "source.ip")),
+                ("Port in the log", _pick(raw, "source.port")),
+                ("Destination port", _pick(raw, "destination.port")),
+                ("Protocol", _pick(raw, "network.transport")),
+                ("Process", _pick(raw, "process.name")),
+                ("Command", _pick(raw, "process.command_line")),
+            ]
+        ),
+        tags=[
+            *_words(rule.get("tags") or []),
+            *_compliance(probes.as_object(rule.get("compliance")) or {}),
+        ],
+        mitre=_finding_mitre(rule),
+        indicators=_indicators(
+            [
+                ("user", _pick(raw, "user.name")),
+                ("hostname", _pick(raw, "url.domain")),
+                ("url", _pick(raw, "url.original", "url.full")),
+                ("country", _pick(raw, "source.geo.country_name")),
+                ("file", _pick(raw, "file.path")),
+                ("cve", _pick(raw, "vulnerability.id")),
+            ]
+        ),
+        host=host,
+        excerpt=_text(_pick(raw, "event.original"), MAX_EXCERPT),
+    )
+
+
+def _wazuh(raw: Raw) -> Evidence | None:
+    """What Wazuh said: the rule, the machine and the log line."""
+    if (found := probes.as_object(_pick(raw, "wazuh.rule"))) is not None:
+        return _wazuh_finding(raw, found)
+    rule = probes.as_object(raw.get("rule")) or {}
+    agent_name, agent_ip = _text(_pick(raw, "agent.name"), 80), _text(_pick(raw, "agent.ip"), 45)
+    host = f"{agent_name} ({agent_ip})" if agent_name and agent_ip else agent_name or agent_ip
     return _finish(
         facts=_facts(
             [
@@ -669,7 +739,7 @@ def _wazuh(raw: Raw) -> Evidence | None:
                 ("Fix", _pick(raw, "data.vulnerability.status")),
             ]
         ),
-        tags=[*_words(rule.get("groups")), *compliance],
+        tags=[*_words(rule.get("groups")), *_compliance(rule)],
         mitre=_mitre(rule),
         indicators=_indicators(
             [

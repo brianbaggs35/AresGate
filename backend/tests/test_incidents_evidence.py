@@ -655,6 +655,91 @@ class TestWazuhDetail:
         assert found["indicators"] == [{"kind": "cve", "value": "CVE-2026-0001"}]
 
 
+FINDING: dict[str, Any] = {
+    "wazuh": {
+        "rule": {
+            "id": "d78bd034",
+            "title": "Apache Failure Detection",
+            "level": "medium",
+            "tags": ["attack.initial-access"],
+            "compliance": {"pci_dss": ["10.2"], "nist_800_53": ["AU-6"]},
+            "mitre": {
+                "technique": {"id": ["T1190"], "name": ["Exploit Public-Facing Application"]},
+                "tactic": {"id": ["TA0001"], "name": ["Initial Access"]},
+            },
+        },
+        "agent": {"id": "001", "name": "web1", "host": {"ip": "192.168.1.20"}},
+        "integration": {"name": "apache", "decoders": ["decoder/core/0", "decoder/apache/0"]},
+        "protocol": {"location": "/var/log/apache2/error.log"},
+        "cluster": {"node": "node01"},
+    },
+    "source": {"ip": "203.0.113.50", "port": 54567, "geo": {"country_name": "Netherlands"}},
+    "destination": {"port": 443},
+    "network": {"transport": "tcp"},
+    "event": {"original": "AH00670: forbidden", "outcome": "failure"},
+    "user": {"name": "root"},
+}
+
+
+class TestWazuhFinding:
+    def test_it_keeps_the_rule_the_machine_and_the_log_line(self) -> None:
+        found = said("wazuh", FINDING)
+
+        assert facts(found) == {
+            "Rule": "Apache Failure Detection",
+            "Rule ID": "d78bd034",
+            "Level": "medium",
+            "Integration": "apache",
+            "Decoder": "decoder/core/0, decoder/apache/0",
+            "Log source": "/var/log/apache2/error.log",
+            "Manager": "node01",
+            "Outcome": "failure",
+            "Address in the log": "203.0.113.50",
+            "Port in the log": "54567",
+            "Destination port": "443",
+            "Protocol": "tcp",
+        }
+        assert found["host"] == "web1 (192.168.1.20)"
+        assert found["excerpt"] == "AH00670: forbidden"
+        assert found["tags"] == [
+            "attack.initial-access",
+            "pci_dss: 10.2",
+            "nist_800_53: AU-6",
+        ]
+        assert found["mitre"] == [
+            {
+                "id": "T1190",
+                "tactic": "Initial Access",
+                "technique": "Exploit Public-Facing Application",
+            }
+        ]
+        assert found["indicators"] == [
+            {"kind": "user", "value": "root"},
+            {"kind": "country", "value": "Netherlands"},
+        ]
+
+    def test_a_finding_that_says_little_has_little_to_show(self) -> None:
+        found = said("wazuh", {"wazuh": {"rule": {"title": "a rule"}}})
+
+        assert facts(found) == {"Rule": "a rule"}
+        assert (found["mitre"], found["tags"]) == ([], [])
+        assert "host" not in found
+
+    @pytest.mark.parametrize(
+        ("agent", "host"),
+        [
+            ({"name": "web1"}, "web1"),
+            ({"host": {"ip": ["192.168.1.20", "fe80::1"]}}, "192.168.1.20"),
+        ],
+    )
+    def test_the_machine_is_named_by_what_is_known_of_it(
+        self, agent: dict[str, object], host: str
+    ) -> None:
+        raw = {"wazuh": {"rule": {"title": "a rule"}, "agent": agent}}
+
+        assert said("wazuh", raw)["host"] == host
+
+
 class TestThePacketDump:
     def packet(self, data: bytes) -> dict[str, object]:
         return {
