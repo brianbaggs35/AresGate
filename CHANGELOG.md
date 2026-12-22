@@ -15,6 +15,10 @@ Every release's notes are here, newest first. The format follows
 - **A mail server that fails to start encryption is hung up on at once.** How alert email
   connects with STARTTLS was rearranged to clear the open SonarQube finding; it encrypts before
   signing in, as before.
+- **Discord and email follow your confidence floor.** A destination told of threats only used the
+  default floor, not the one set under Noise filters, so it could be told of incidents the Threats
+  page did not show as threats. The preview of a destination's rules also reads its incidents in
+  one go instead of one at a time.
 
 ## 0.2.5
 

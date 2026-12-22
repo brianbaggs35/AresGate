@@ -19,7 +19,15 @@ from app.alerts.discord import Sent
 from app.config import Settings
 from app.integrations import netguard
 from app.integrations.client import Call
-from app.models import AlertDelivery, AlertDestination, Device, DeviceAddress, Incident, utcnow
+from app.models import (
+    AlertDelivery,
+    AlertDestination,
+    Device,
+    DeviceAddress,
+    Incident,
+    NoiseSettings,
+    utcnow,
+)
 from e2e.stand_ins import discord as discord_stand_in
 from tests.stubs import Answer, Serve, StubServer
 
@@ -839,6 +847,15 @@ class TestThreatsOnly:
         assert len(jobs) == 1
         [only] = rows(session)
         assert only.confidence == 90
+
+    def test_a_threat_has_to_reach_the_confidence_floor_the_owner_set(
+        self, session: Session, settings: Settings
+    ) -> None:
+        destination(session, settings, mode="threats")
+        session.add(NoiseSettings(id=1, confidence_floor=80))
+        incident(session, confidence=70, severity=2, stages=[])
+
+        assert pass_at(session, settings) == []
 
     def test_the_floors_do_not_apply_to_a_threat(
         self, session: Session, settings: Settings

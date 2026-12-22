@@ -34,7 +34,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, load_only
 
 from app.events.event import Severity
-from app.incidents import attention, verdicts
+from app.incidents import attention, filters, verdicts
 from app.models import AlertDestination, Incident
 from app.threats import settings as threat_settings
 from app.threats.settings import Tuning
@@ -190,16 +190,21 @@ def _floors(rules: Rules, incident: Incident) -> Reason | None:
 
 
 def decide(
-    rules: Rules, incident: Incident, now: datetime, tuning: Tuning | None = None
+    rules: Rules,
+    incident: Incident,
+    now: datetime,
+    tuning: Tuning | None = None,
+    floor: int = attention.NEEDS_YOU_FROM,
 ) -> Decision:
-    """Whether to tell a destination of an incident, and if now. ``tuning`` is what the owner set
-    for telling a threat from noise, which a destination in ``threats`` mode goes by."""
+    """Whether to tell a destination of an incident, and if now. A destination in ``threats`` mode
+    goes by what the owner set for telling a threat from noise: ``tuning`` (Settings, Threat
+    detection) and ``floor``, the confidence floor under Noise filters."""
     aside = set_aside(incident)
     if aside is not None:
         return Decision(False, aside)
     left: Reason | None
     if rules.mode == "threats":
-        left = None if attention.is_threat(incident, tuning=tuning) else "threat"
+        left = None if attention.is_threat(incident, floor, tuning) else "threat"
     else:
         left = _floors(rules, incident)
     if left is not None:
@@ -254,6 +259,7 @@ def preview(db: Session, rules: Rules, now: datetime) -> Preview:
     """What the rules would have done with the incidents of the last day, so that the owner can
     see what they let through before they are saved."""
     tuning = threat_settings.load(db)
+    floor = filters.load(db).confidence_floor
     since = now - timedelta(hours=PREVIEW_HOURS)
     going_on = Incident.last_seen_at >= since
     total = db.scalar(select(func.count()).select_from(Incident).where(going_on)) or 0
@@ -275,6 +281,12 @@ def preview(db: Session, rules: Rules, now: datetime) -> Preview:
                 Incident.ai_confidence,
                 Incident.first_seen_at,
                 Incident.last_seen_at,
+                Incident.scanner,
+                Incident.chain_id,
+                Incident.importance,
+                # A column that is read and missing here would be fetched again for every
+                # incident, one at a time, so that is an error and not a slow page.
+                raiseload=True,
             )
         )
         .order_by(Incident.last_seen_at.desc(), Incident.id.desc())
@@ -284,7 +296,7 @@ def preview(db: Session, rules: Rules, now: datetime) -> Preview:
     sent: list[Incident] = []
     held = 0
     for incident in found:
-        decision = decide(rules, incident, now, tuning)
+        decision = decide(rules, incident, now, tuning, floor)
         if decision.reason is not None:
             left_out[decision.reason] += 1
         else:
