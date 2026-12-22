@@ -7,11 +7,12 @@ from typing import Any, get_args
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.alerts import rules as alert_rules
 from app.alerts.rules import Quiet, Rules
-from app.models import AlertDestination, Incident
+from app.models import AlertDestination, Incident, NoiseSettings
 from app.threats.settings import Tuning
 
 # A Monday noon in UTC, which is 13:00 in Berlin (winter time) and 07:00 in New York.
@@ -441,6 +442,32 @@ class TestThePreview:
         assert (result.considered, result.would_send) == (4, 2)
         assert result.left_out["threat"] == 1
         assert result.left_out["muted"] == 1
+
+    def test_it_goes_by_the_confidence_floor_the_owner_set(self, session: Session) -> None:
+        incident(session, subject="a", confidence=70)
+        session.add(NoiseSettings(id=1, confidence_floor=80))
+        session.flush()
+
+        result = alert_rules.preview(session, rules(mode="threats"), NOW)
+
+        assert (result.would_send, result.left_out["threat"]) == (0, 1)
+
+    def test_it_reads_incidents_it_has_not_already_got_in_one_go(self, session: Session) -> None:
+        incident(session, subject="a", confidence=90, stages=[])
+        # Nothing left over from adding it, so that only what the preview asks for is loaded: a
+        # column it reads and didn't ask for raises.
+        session.expunge_all()
+        asked: list[str] = []
+
+        def note(_connection: Any, _cursor: Any, statement: str, *_: Any) -> None:
+            if "FROM incidents" in statement:
+                asked.append(statement)
+
+        event.listen(session.connection(), "before_cursor_execute", note)
+
+        assert alert_rules.preview(session, rules(mode="threats"), NOW).would_send == 1
+        # One to count them and one to read them.
+        assert len(asked) == 2
 
     def test_the_newest_that_would_be_sent_are_the_examples(self, session: Session) -> None:
         for n in range(8):

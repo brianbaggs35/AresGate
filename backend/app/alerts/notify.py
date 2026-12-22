@@ -50,7 +50,7 @@ from app.alerts import rules as alert_rules
 from app.alerts.destinations import Unusable
 from app.alerts.discord import Sent, Webhook
 from app.config import Settings
-from app.incidents import attention, queries
+from app.incidents import attention, filters, queries
 from app.incidents import rules as incident_rules
 from app.integrations.client import Recorder
 from app.integrations.netguard import AddressPolicy
@@ -305,6 +305,7 @@ def decide_new(
     if not incidents:
         return
     tuning = tuning or threat_settings.load(db)
+    floor = filters.load(db).confidence_floor
     by_incident: dict[int, list[AlertDelivery]] = defaultdict(list)
     edits: dict[int, list[AlertDelivery]] = defaultdict(list)
     for row in db.scalars(
@@ -317,7 +318,7 @@ def decide_new(
         (edits if row.kind == "update" else by_incident)[row.incident_id or 0].append(row)
     for incident in incidents:
         rows = by_incident[incident.id]
-        decision = alert_rules.decide(rules, incident, now, tuning)
+        decision = alert_rules.decide(rules, incident, now, tuning, floor)
         if decision.reason is None:
             _tell(db, destination, rules, incident, rows, edits[incident.id], decision, now)
             continue

@@ -97,7 +97,8 @@ Quiet hours, the limit, "tell me again" and what a message says apply to all thr
 | What a message says | **Brief** (what happened, with a link, no addresses), **Standard** (adds the address on the internet and the programs that saw it) or **Full** (also names your devices; Discord keeps what is posted there, so only for a channel only you can read). |
 
 **What no rule can change.** An incident you called *not suspicious* or *low priority* is never
-sent, and neither is one you resolved or dismissed. An incident you called a *real threat* skips
+sent, and neither is one you resolved or dismissed. A destination for real attacks only is told of
+what the Threats page lists, so the confidence floor under Noise filters applies to it too. An incident you called a *real threat* skips
 the severity and confidence floors, since you have already decided, but still has to be from the
 programs and of the kinds the rules name.
 
