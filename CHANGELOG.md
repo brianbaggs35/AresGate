@@ -10,6 +10,12 @@ Every release's notes are here, newest first. The format follows
 
 - The version is 0.2.6.
 
+### Fixed
+
+- **A mail server that fails to start encryption is hung up on at once.** How alert email
+  connects with STARTTLS was rearranged to clear the open SonarQube finding; it encrypts before
+  signing in, as before.
+
 ## 0.2.5
 
 ### Added

@@ -289,6 +289,23 @@ def _problem(error: Exception) -> Sent:
     )
 
 
+def _connect(server: Server) -> smtplib.SMTP:
+    """A connection to the server: encrypted from the start, or upgraded with STARTTLS before the
+    sign-in and the message go over it, as the owner chose."""
+    context = ssl.create_default_context()
+    if server.security == "ssl":
+        return smtplib.SMTP_SSL(server.host, server.port, timeout=TIMEOUT, context=context)
+    connection = smtplib.SMTP(server.host, server.port, timeout=TIMEOUT)
+    if server.security == "starttls":
+        try:
+            connection.ehlo()
+            connection.starttls(context=context)
+        except BaseException:
+            connection.close()
+            raise
+    return connection
+
+
 def _deliver(server: Server, mail: EmailMessage) -> Sent:
     """Sends one message, or says why not. Runs in a thread: smtplib waits on the network."""
     try:
@@ -296,19 +313,8 @@ def _deliver(server: Server, mail: EmailMessage) -> Sent:
         netguard.allowed_addresses(
             SERVER_POLICY, server.host, netguard.lookup(server.host, server.port)
         )
-        context = ssl.create_default_context()
-        connection: smtplib.SMTP
-        if server.security == "ssl":
-            connection = smtplib.SMTP_SSL(
-                server.host, server.port, timeout=TIMEOUT, context=context
-            )
-        else:
-            connection = smtplib.SMTP(server.host, server.port, timeout=TIMEOUT)
-        with connection:
+        with _connect(server) as connection:
             connection.ehlo()
-            if server.security == "starttls":
-                connection.starttls(context=context)
-                connection.ehlo()
             if server.username and server.password:
                 connection.login(server.username, server.password)
             connection.send_message(mail)
