@@ -1978,4 +1978,5 @@ def test_scanners_can_be_set_up_and_the_incidents_of_a_known_one_are_flagged(
         item["subject"]: item["nature"] for item in e2e.get("/api/incidents").json()["items"]
     }
     assert natures["8.8.8.8"] == "scanner"
-    assert natures["1.1.1.1"] is None
+    # Unknown as a scanner, but all it did was knock.
+    assert natures["1.1.1.1"] == "knocking"

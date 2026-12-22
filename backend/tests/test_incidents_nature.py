@@ -79,6 +79,34 @@ class TestWhatItSaysOfTheAddress:
         assert found["nature"] is None
         assert found["probe"] is None
 
+    def test_an_address_that_only_knocked_says_so(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        session.add(incident(STRANGER, knocking=True, confidence=90))
+        session.commit()
+
+        found = listed(client)[STRANGER]
+
+        assert found["nature"] == "knocking"
+        assert found["lane"] == "background"
+
+    def test_a_known_scanner_that_only_knocked_is_still_said_to_be_a_scanner(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        session.add_all(
+            [
+                source(SCANNER, "scanner", scans=5, days=3, ports=40, reason="A scanner."),
+                incident(SCANNER, scanner=True, knocking=True),
+            ]
+        )
+        session.commit()
+        [number] = [i["id"] for i in listed(client).values()]
+
+        detail = client.get(f"{BASE}/{number}").json()
+
+        assert detail["nature"] == "scanner"
+        assert "learned only ever scans the internet" in detail["why"][0]
+
     def test_one_incident_says_it_in_full(
         self, client: TestClient, csrf_token: str, session: Session
     ) -> None:

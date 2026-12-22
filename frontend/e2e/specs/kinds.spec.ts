@@ -39,12 +39,11 @@ const SWEEPS: IncidentRequest[] = [
   },
 ]
 
-/** Eight bots from eight networks that said the same, of which you dismissed five. */
+/** Eight bots from eight networks that guessed the same password, of which you dismissed five. */
 const BOTS: IncidentRequest[] = Array.from({ length: 8 }, (_, number) => ({
   address: `${11 + number}.20.30.40`,
   programs: ['opnsense'],
   signals: 3,
-  scan: true,
   status: number < 5 ? 'dismissed' : 'open',
 }))
 

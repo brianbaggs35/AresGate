@@ -105,6 +105,11 @@ class Incident(Base):
     top_source: Mapped[str] = mapped_column(String(32))
     top_summary: Mapped[str] = mapped_column(String(500))
     banned: Mapped[bool] = mapped_column(default=False)
+    # Whether every signal that counts was only an address on the internet trying the door (a
+    # scan or probe, something blocked or a ban: app/incidents/door.py) whose address has no
+    # history of worse and no word from the owner to keep it loud, which is
+    # background unless something else says more. None until it has been worked out.
+    knocking: Mapped[bool | None] = mapped_column(Boolean, default=None)
     # How many of the signals the owner has a verdict on, by verdict. A signal that is not
     # suspicious or low priority is listed and counted in ``signal_count``, but everything above
     # (the severity, the programs, the addresses) is about the ones that are not.
@@ -387,6 +392,8 @@ class ThreatSettings(Base):
     # IoT devices.
     important_drop: Mapped[int] = mapped_column(SmallInteger, default=10, server_default="10")
     low_raise: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    # Whether incidents that only knocked (app/incidents/door.py) are background.
+    quiet_knocking: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # What is reachable from the internet: ``none``, ``some`` (the ports) or ``unknown``.
     exposure: Mapped[str] = mapped_column(String(8), default="unknown")
     exposed_ports: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)

@@ -19,6 +19,7 @@ EVERYTHING: dict[str, Any] = {
     "ai_may_clear": True,
     "clear_from": 80,
     "ai_confirms": True,
+    "quiet_knocking": True,
     "exposure": "unknown",
     "exposed_ports": [],
     "notes": "",
@@ -111,6 +112,20 @@ class TestChangingThem:
         }
         assert body["updated_at"] is not None
         assert client.get(BASE).json() == body
+
+    def test_letting_knocking_through_is_kept_and_recorded(
+        self, client: TestClient, csrf_token: str, session: Session
+    ) -> None:
+        saved = change(client, csrf_token, quiet_knocking=False)
+
+        assert saved.json()["quiet_knocking"] is False
+        assert client.get(BASE).json()["quiet_knocking"] is False
+        [event] = audited(session)
+        assert event.detail is not None
+        assert (event.detail["quiet_knocking"], event.detail["from_quiet_knocking"]) == (
+            False,
+            True,
+        )
 
     def test_a_change_is_recorded_without_the_owners_own_words(
         self, client: TestClient, csrf_token: str, session: Session

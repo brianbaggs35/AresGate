@@ -97,6 +97,12 @@ def why(incident: Incident, floor: int, tuning: Tuning) -> list[str]:
             "nothing in this incident is more than scanning, so it is set aside. If that address "
             "tries to get in, it stops being set aside."
         ]
+    if found is Standing.UNSURE and attention.at_door(incident, tuning):
+        return [
+            "An address on the internet only tried the door: everything here is a scan or a probe, "
+            "something that was blocked, or a ban, and nothing shows it got in, so it is set "
+            "aside. A sign that it worked brings it back."
+        ]
     if found is Standing.UNSURE:
         asked = floor + tuning.shift(incident.importance)
         return [

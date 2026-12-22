@@ -53,7 +53,9 @@ _BRUTE_FORCE = re.compile(
 )
 _SCAN = re.compile(
     r"\b(?:port[\s_-]?)?scan(?:s|ning|ner|ners)?\b|\bprob(?:e|es|ed|ing)\b|\bnmap\b|\bmasscan\b"
-    r"|\bcrawl(?:s|ing|er)?\b|\brecon(?:naissance)?\b",
+    r"|\bcrawl(?:s|ing|er)?\b|\brecon(?:naissance)?\b"
+    # Hits on a list of addresses with a bad name, which these rules raise for what they send in.
+    r"|\bET\s+(?:CINS|DROP|DSHIELD|COMPROMISED|TOR)\b|\bpoor\s+reputation\b",
     re.IGNORECASE,
 )
 

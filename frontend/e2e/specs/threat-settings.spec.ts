@@ -30,6 +30,17 @@ const SWEEP: IncidentRequest = {
   ports: [22, 80, 443],
   minutes_ago: 30,
 }
+/** A scan that two programs saw and that was banned: the rules are certain of it, and it is still
+ * only the internet knocking. */
+const KNOCKER: IncidentRequest = {
+  address: '8.8.4.10',
+  programs: ['wazuh', 'opnsense'],
+  signals: 6,
+  scan: true,
+  ban: true,
+  ports: [22, 80, 443],
+  minutes_ago: 20,
+}
 
 test.describe('the threat detection settings', () => {
   test('are one of the settings pages, and start at what AresGate does with no tuning', async ({
@@ -159,6 +170,33 @@ test.describe('the threat detection settings', () => {
     await expect(threatSettings.portsError).toContainText('https is not a port number')
     await threatSettings.ports.fill('22, 443')
     await expect(threatSettings.portsError).not.toContainText('port number')
+  })
+
+  test('set the internet knocking aside, until you ask to be told of it', async ({
+    page,
+    harness,
+    incidents,
+    threats,
+    threatSettings,
+  }) => {
+    await harness.createIncidents([KNOCKER])
+    // The Threats page shows the background by kind, so the incident itself is read in the list.
+    await incidents.goto('?lane=background')
+    await expect(incidents.cards).toHaveCount(1)
+    await expect(page.getByTestId('nature-chip-knocking')).toHaveText('Knocking only')
+
+    await threatSettings.goto()
+    await expect(threatSettings.knockingSwitch).toBeChecked()
+    await threatSettings.knockingSwitch.uncheck()
+
+    await expect(threatSettings.figure('threats').now).toHaveText('0')
+    await expect(threatSettings.figure('threats').after).toHaveText('1')
+    await threatSettings.save.click()
+    await expect(threatSettings.saved).toBeVisible()
+    await threats.goto('threat')
+    await expect(threats.cards).toHaveCount(1)
+    await threatSettings.goto()
+    await expect(threatSettings.knockingSwitch).not.toBeChecked()
   })
 
   test('hide the bar for the AI until it may set things aside', async ({ threatSettings }) => {

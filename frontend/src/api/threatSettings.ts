@@ -23,6 +23,8 @@ export interface ThreatDraft {
   important_drop: number
   /** How many points more sure it has to be when it touched only guest or IoT devices. */
   low_raise: number
+  /** Whether incidents that only knocked at the door are background. */
+  quiet_knocking: boolean
 }
 
 export interface ThreatSettings extends ThreatDraft {

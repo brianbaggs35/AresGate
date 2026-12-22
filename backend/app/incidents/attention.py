@@ -14,7 +14,9 @@ An incident has exactly one *standing*, the first of these that is true:
   touched an important device and higher for one that touched only guest or IoT devices (the
   owner's settings say by how much; see ``app/threats/importance.py``), or it is only a known
   scanner doing what it always does (``app/probes/learning.py``), which no confidence makes worth
-  asking about unless it is more than the rules alone say.
+  asking about unless it is more than the rules alone say, or it is only the internet knocking at
+  the door (``app/incidents/door.py``), which not even a chain of stages makes worth asking about:
+  see ``at_door`` for what does.
 - ``AI_CLEARED``: it would need the owner, but an AI judged it background (noise or a probe) and
   was sure enough (the owner's settings say how sure), and nothing in it says otherwise.
 - ``NEEDS_YOU``: everything else.
@@ -74,6 +76,8 @@ class Lane(StrEnum):
 
 # The most serious an incident can be and still be set aside: a critical one is never background.
 CLEARABLE_BELOW: Final = Severity.CRITICAL
+# The one reading of the AI's that brings an incident that only knocked back.
+COMPROMISE: Final = "compromise"
 
 
 def escalated(incident: Incident, tuning: Tuning) -> bool:
@@ -85,6 +89,27 @@ def escalated(incident: Incident, tuning: Tuning) -> bool:
         or incident.chain_id is not None
         or (
             incident.ai_class in calls.LOUD
+            and incident.ai_confidence is not None
+            and incident.ai_confidence >= tuning.threat_from
+        )
+    )
+
+
+def at_door(incident: Incident, tuning: Tuning) -> bool:
+    """Whether the incident is only the internet knocking (``app/incidents/door.py``), which is
+    background however sure the rules are and whatever stages it has. A sign that it worked, a
+    chain across two devices, a critical incident, the owner's word that it is a threat and an AI
+    that is sure it is a compromise each put it back."""
+    return (
+        tuning.quiet_knocking
+        and incident.knocking is True
+        and incident.block is not None
+        and incident.chain_id is None
+        and stages.FOOTHOLD not in (incident.stages or [])
+        and incident.severity < CLEARABLE_BELOW
+        and incident.verdict != "threat"
+        and not (
+            incident.ai_class == COMPROMISE
             and incident.ai_confidence is not None
             and incident.ai_confidence >= tuning.threat_from
         )
@@ -115,7 +140,7 @@ def standing(
     below = incident.confidence < floor + tuning.shift(incident.importance)
     # A known scanner's scanning is set aside, unless the owner has since called it a threat.
     scanning = bool(incident.scanner) and incident.verdict != "threat"
-    if (below or scanning) and not sure:
+    if at_door(incident, tuning) or ((below or scanning) and not sure):
         return Standing.UNSURE
     if not sure and _cleared(incident, tuning):
         return Standing.AI_CLEARED
@@ -178,6 +203,21 @@ def escalated_clause(tuning: Tuning) -> ColumnElement[bool]:
     )
 
 
+def at_door_clause(tuning: Tuning) -> ColumnElement[bool]:
+    """``at_door`` as SQL."""
+    if not tuning.quiet_knocking:
+        return false()
+    return and_(
+        Incident.knocking.is_(True),
+        Incident.block.is_not(None),
+        Incident.chain_id.is_(None),
+        ~Incident.stages.contains([stages.FOOTHOLD]),
+        Incident.severity < CLEARABLE_BELOW,
+        _VERDICT != "threat",
+        ~and_(_KIND == COMPROMISE, tuning.threat_from <= _SURE),
+    )
+
+
 def clauses(
     floor: int = NEEDS_YOU_FROM, tuning: Tuning | None = None
 ) -> dict[Standing, ColumnElement[bool]]:
@@ -195,7 +235,8 @@ def clauses(
         else_=floor,
     )
     scanning = and_(Incident.scanner, _VERDICT != "threat")
-    sure = or_(and_(Incident.confidence >= moved, ~scanning), escalated)
+    door = at_door_clause(tuning)
+    sure = and_(~door, or_(and_(Incident.confidence >= moved, ~scanning), escalated))
     cleared = (
         and_(
             Incident.verdict.is_(None),

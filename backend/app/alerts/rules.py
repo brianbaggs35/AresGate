@@ -284,6 +284,8 @@ def preview(db: Session, rules: Rules, now: datetime) -> Preview:
                 Incident.scanner,
                 Incident.chain_id,
                 Incident.importance,
+                Incident.knocking,
+                Incident.block,
                 # A column that is read and missing here would be fetched again for every
                 # incident, one at a time, so that is an error and not a slow page.
                 raiseload=True,

@@ -1,4 +1,4 @@
-import { Crosshair, Eye, Radar, ShieldAlert, Target } from '@lucide/vue'
+import { Crosshair, DoorClosed, Eye, Radar, ShieldAlert, Target } from '@lucide/vue'
 import type { IconProps } from 'vuetify'
 
 import type { Nature, Probe, ProbeStatus } from '@/api/probes'
@@ -23,6 +23,13 @@ export const NATURE: Readonly<Record<Nature, Look>> = {
     icon: Radar,
     meaning:
       'Only scanning, by an address AresGate has learned only ever scans the internet. It is set aside as background, and stops being set aside the moment it goes further.',
+  },
+  knocking: {
+    label: 'Knocking only',
+    color: 'secondary',
+    icon: DoorClosed,
+    meaning:
+      'An address on the internet only tried the door: scans and probes, things that were blocked or a ban, and nothing shows it got in. It is set aside as background.',
   },
   attack: {
     label: 'Attack',

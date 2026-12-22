@@ -35,7 +35,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from app.events.event import Severity
-from app.incidents import episode, evidence, filters, rules, verdicts
+from app.incidents import door, episode, evidence, filters, rules, verdicts
 from app.incidents.filters import Filters
 from app.incidents.subject import Address, Signal, addresses_of, subject_of
 from app.models import Event, Incident, IncidentSignal, SystemInfo, VerdictRule
@@ -242,6 +242,7 @@ def _describe(incident: Incident, first: Signal) -> None:
     incident.ports = []
     incident.stages = []
     incident.banned = False
+    incident.knocking = True
 
 
 def _start(db: Session, event: Event, subject: str) -> Incident:
@@ -356,6 +357,8 @@ def _absorb(
     if not muted and not counting and incident.signal_count > 1:
         _describe(incident, signal)
     _inform(incident, signal)
+    # One signal that did more than knock is enough, whatever the others did.
+    incident.knocking = bool(incident.knocking) and door.is_knocking(signal)
 
 
 def _inform(incident: Incident, signal: Signal) -> None:
@@ -486,6 +489,32 @@ def _backfill(db: Session) -> list[Incident]:
     return [incident for incident in old if incident.status != "resolved"]
 
 
+def _backfill_knocking(db: Session) -> int:
+    """Says of the incidents from before knocking was known whether they only knocked, a batch at
+    a time, from their signals as they were judged. Gives back how many it said."""
+    old = db.scalars(
+        select(Incident)
+        .where(Incident.knocking.is_(None))
+        .order_by(Incident.id.desc())
+        .limit(BATCH)
+    ).all()
+    signals = _signals_of_each(db, [incident.id for incident in old])
+    for incident in old:
+        counting = [
+            signal
+            for signal in signals.get(incident.id, [])
+            if not signal.duplicate
+            and signal.verdict not in verdicts.MUTING
+            and signal.filtered_by is None
+        ]
+        # One with more signals than it lists, or none that count, is left where it was.
+        complete = incident.signal_count <= MAX_SIGNALS
+        incident.knocking = (
+            complete and bool(counting) and all(door.is_knocking(signal) for signal in counting)
+        )
+    return len(old)
+
+
 def fits(one: Incident, other: Incident, gaps: episode.Gaps) -> bool:
     """Whether two incidents are one episode: a scan or a brute force that both did, no further
     apart than the gap for it, and no longer together than an incident goes. A catch-up is about
@@ -571,6 +600,7 @@ def correlate(db: Session, now: datetime) -> Result:
     verdict_rules = verdicts.load(db)
     noise = filters.load(db)
     old = _backfill(db)
+    told = _backfill_knocking(db)
     cursor = _cursor(db)
     events = db.scalars(
         select(Event)
@@ -585,7 +615,8 @@ def correlate(db: Session, now: datetime) -> Result:
         .limit(BATCH)
     ).all()
     if not events and not old:
-        return Result()
+        # What was only told whether it knocked is said differently now, so pages reload.
+        return Result(updated=told)
     touched: dict[int, Incident] = {}
     created = 0
     gaps = noise.gaps()
@@ -662,6 +693,11 @@ def _rebuild(
     if not _judge(signals, verdict_rules, noise) and only_if_judged_differently:
         return
     first, last = incident.first_seen_at, incident.last_seen_at
+    # What an incident saw beyond its timeline can't be asked again, so it keeps its word.
+    unlisted_knocked = (
+        incident.knocking is not False
+        or incident.signal_count + incident.duplicate_count <= len(signals)
+    )
     _describe(incident, signals[0])
     incident.signal_count = 0
     incident.verdict_counts = {}
@@ -674,6 +710,7 @@ def _rebuild(
     incident.first_seen_at = min(first, incident.first_seen_at)
     incident.last_seen_at = max(last, incident.last_seen_at)
     incident.waves = episode.waves_of([signal.occurred_at for signal in signals])
+    incident.knocking = bool(incident.knocking) and unlisted_knocked
     _score(incident)
 
 
