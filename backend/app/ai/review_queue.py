@@ -113,7 +113,7 @@ Facts = dict[str, str | int | bool]
 
 def counts(db: Session) -> tuple[int, int]:
     """How many suggestions wait, and how many verdicts of the AI's the owner has not confirmed."""
-    found = waiting(db, clearing_settings.load(db), threat_settings.load(db))
+    found = waiting(db, clearing_settings.in_effect(db), threat_settings.load(db))
     unconfirmed = db.scalar(
         select(func.count()).select_from(VerdictRule).where(VerdictRule.given_by == GIVER_AI)
     )

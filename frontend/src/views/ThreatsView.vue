@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, RefreshCw, SlidersHorizontal } from '@lucide/vue'
+import { ArrowRight, Bot, RefreshCw, SlidersHorizontal } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -264,6 +264,14 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
               data-test="scanners-link"
             >
               Known scanners
+            </v-btn>
+            <v-btn
+              variant="text"
+              :prepend-icon="Bot"
+              :to="{ name: 'settings-autopilot' }"
+              data-test="autopilot-link"
+            >
+              Autopilot
             </v-btn>
             <v-btn
               variant="text"

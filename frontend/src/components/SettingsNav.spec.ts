@@ -19,6 +19,7 @@ describe('SettingsNav', () => {
     expect(wrapper.find('.v-tabs').exists()).toBe(false)
     const links = KEYS.map((key) => wrapper.find(`[data-test="settings-nav-${key}"]`))
     expect(links.map((link) => link.attributes('href'))).toEqual([
+      '/settings/autopilot',
       '/settings/account',
       '/settings/sign-ins',
       '/settings/activity',
@@ -32,6 +33,7 @@ describe('SettingsNav', () => {
       '/settings/retention',
     ])
     expect(links.map((link) => link.text())).toEqual([
+      'Autopilot',
       'Account',
       'Sign-ins',
       'Activity',
@@ -62,6 +64,7 @@ describe('SettingsNav', () => {
     expect(wrapper.find('.v-tabs').exists()).toBe(true)
     const tabs = wrapper.findAll('.v-tab')
     expect(tabs.map((tab) => tab.attributes('href'))).toEqual([
+      '/settings/autopilot',
       '/settings/account',
       '/settings/sign-ins',
       '/settings/activity',
@@ -75,6 +78,7 @@ describe('SettingsNav', () => {
       '/settings/retention',
     ])
     expect(tabs.map((tab) => tab.text())).toEqual([
+      'Autopilot',
       'Account',
       'Sign-ins',
       'Activity',
@@ -87,6 +91,6 @@ describe('SettingsNav', () => {
       'Data',
       'Retention',
     ])
-    expect(tabs[2]?.classes()).toContain('v-tab--selected')
+    expect(tabs[3]?.classes()).toContain('v-tab--selected')
   })
 })

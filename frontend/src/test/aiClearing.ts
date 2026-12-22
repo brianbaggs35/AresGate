@@ -23,6 +23,7 @@ export function clearing(changes: Partial<Clearing> = {}): Clearing {
     max_minimum: 99,
     max_cap: 500,
     cleared_today: 0,
+    autopilot: false,
     held: null,
     updated_at: null,
     ...changes,

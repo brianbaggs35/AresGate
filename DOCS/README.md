@@ -4,6 +4,7 @@
 | --- | --- |
 | [Quick start](quick-start.md) | Installing AresGate, configuring it, certificates (including Let's Encrypt through IONOS), ports and updating |
 | [Operations](operations.md) | Where the data lives, backups and restores, logs, health checks, certificates |
+| [Autopilot](autopilot.md) | One switch that has AresGate review, classify and tidy up by itself, what it never does, and taking things back |
 | [Threats](threats.md) | How tens of thousands of alerts come down to the few that matter: duplicates, repeats, kinds of incident, the AI's part and the settings |
 | [Trust](trust.md) | Telling AresGate that something is fine: what a decision covers, trusting from an incident, what the AI suggests and taking a decision back |
 | [Agents](agents.md) | Standing instructions the AI follows on a schedule: the kinds, which AI they use and what they cost, how a run works, the exposure scanner and what stays private |

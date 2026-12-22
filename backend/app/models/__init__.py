@@ -43,6 +43,7 @@ from app.models.auth import (
     User,
     UserSession,
 )
+from app.models.autopilot import AutopilotAction, AutopilotSettings
 from app.models.base import Base, UTCDateTime, utcnow
 from app.models.baselines import KnownDestination, TrafficBaseline
 from app.models.collectors import CollectorHealth, WorkerBeat
@@ -127,6 +128,8 @@ __all__ = [
     "ApiCall",
     "AssetProfile",
     "AuditEvent",
+    "AutopilotAction",
+    "AutopilotSettings",
     "Base",
     "CollectorHealth",
     "DashboardLayout",

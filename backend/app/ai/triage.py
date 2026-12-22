@@ -646,7 +646,8 @@ def _review_of(db: Session, incident_id: int, reading: Reading) -> tuple[str, da
     """Where a new reading starts in the owner's review, and when they answered it, if they had
     answered an earlier one that said the same."""
     earlier = db.get(AiTriage, incident_id)
-    starts = review.starts(review_settings.load(db), reading.classification, reading.confidence)
+    policy = review_settings.in_effect(db)
+    starts = review.starts(policy, reading.classification, reading.confidence)
     if earlier is None:
         return starts, None
     kept = review.carried(earlier.review, earlier.classification, reading.classification, starts)

@@ -276,6 +276,11 @@ export const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'settings', redirect: { name: 'settings-account' } },
       {
+        path: 'autopilot',
+        name: 'settings-autopilot',
+        component: () => import('@/views/AutopilotView.vue'),
+      },
+      {
         path: 'account',
         name: 'settings-account',
         component: () => import('@/views/AccountView.vue'),

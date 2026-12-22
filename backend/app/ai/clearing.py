@@ -133,7 +133,7 @@ def clear(
     """Gives the verdict the AI read of the incident, if it may, and returns the rule, or None
     where it may not (the cap for the day or the spending limit, too). The caller commits, with
     the reading."""
-    policy = policy or clearing_settings.load(db)
+    policy = policy or clearing_settings.in_effect(db)
     if not clears(incident, reading, tuning, policy) or clearing_settings.held(db, policy, now):
         return None
     match = match_of(db, incident)

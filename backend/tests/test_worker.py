@@ -210,6 +210,10 @@ class TestServing:
             assert callable(recorder)
             started.append(f"packets, enabled: {enabled}")
 
+        async def pilot_itself(new_session: Callable[[], Session], *, enabled: bool) -> None:
+            assert callable(new_session)
+            started.append(f"autopilot, enabled: {enabled}")
+
         async def look_up_cves(
             new_session: Callable[[], Session],
             settings: Settings,
@@ -234,6 +238,7 @@ class TestServing:
         monkeypatch.setattr(worker.fingerbank, "run", identify_devices)
         monkeypatch.setattr(worker.nvd, "run", look_up_cves)
         monkeypatch.setattr(worker.packets, "run", catch_packets)
+        monkeypatch.setattr(worker.autopilot, "run", pilot_itself)
         monkeypatch.setattr(worker.incidents, "run", file_incidents)
         monkeypatch.setattr(worker.ai, "run", read_incidents)
         monkeypatch.setattr(worker.agents, "run", run_agents)
@@ -250,6 +255,7 @@ class TestServing:
             "VirusTotal, enabled: True",
             "agents, enabled: True",
             "alerts, enabled: True",
+            "autopilot, enabled: True",
             "baselines, enabled: True",
             "collectors",
             "incidents, enabled: True",
@@ -287,6 +293,7 @@ class TestServing:
             worker.agents,
             worker.intel,
             worker.notify,
+            worker.autopilot,
         ):
             monkeypatch.setattr(loop, "run", idle)
 
@@ -326,6 +333,7 @@ class TestServing:
             worker.agents,
             worker.intel,
             worker.notify,
+            worker.autopilot,
         ):
             monkeypatch.setattr(loop, "run", idle)
         monkeypatch.setattr(worker.baselines, "run", learn)
@@ -369,6 +377,7 @@ class TestServing:
         monkeypatch.setattr(worker.agents, "run", waiting("agents"))
         monkeypatch.setattr(worker.intel, "run", waiting("VirusTotal"))
         monkeypatch.setattr(worker.notify, "run", waiting("alerts"))
+        monkeypatch.setattr(worker.autopilot, "run", waiting("autopilot"))
 
         serving = worker.serve(settings)
 
@@ -383,6 +392,7 @@ class TestServing:
             "VirusTotal",
             "agents",
             "alerts",
+            "autopilot",
             "baselines",
             "incidents",
             "packets",

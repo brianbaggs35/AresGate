@@ -80,6 +80,8 @@ export interface ReviewSettings extends ReviewDraft {
   default_mode: ReviewMode
   default_auto_from: number
   min_auto_from: number
+  /** Whether Autopilot is on, under which no decision waits. */
+  autopilot: boolean
   updated_at: string | null
 }
 

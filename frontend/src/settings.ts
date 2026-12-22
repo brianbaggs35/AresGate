@@ -1,4 +1,5 @@
 import {
+  Bot,
   ClipboardCheck,
   Database,
   Funnel,
@@ -26,6 +27,7 @@ export interface SettingsSection {
 /** The Settings area's list, in order. A settings page adds itself here, so it is in the list
  * on a computer and the tabs on a phone. */
 export const settingsSections: readonly SettingsSection[] = [
+  { key: 'autopilot', route: 'settings-autopilot', title: 'Autopilot', icon: Bot },
   { key: 'account', route: 'settings-account', title: 'Account', icon: UserRound },
   { key: 'sign-ins', route: 'settings-sign-ins', title: 'Sign-ins', icon: MonitorSmartphone },
   { key: 'activity', route: 'settings-activity', title: 'Activity', icon: History },

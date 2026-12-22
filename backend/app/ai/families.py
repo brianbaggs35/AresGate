@@ -424,7 +424,7 @@ def keep(db: Session, found: list[Facts], answered: Answer | Unavailable, now: d
         )
         return NotJudged(f"The AI answered, but not in a form AresGate could read.{cut} Try again.")
     incidents = 0
-    policy = review_settings.load(db)
+    policy = review_settings.in_effect(db)
     like = drift.profiles(db, [item.family.id for item in found])
     for number, judgement in judged.items():
         item = found[number - 1]
