@@ -2063,6 +2063,7 @@ def wazuh(
     alerts: Sequence[Mapping[str, object]] = (),
     agents: Sequence[Mapping[str, object]] = (),
     states: Mapping[str, Sequence[Mapping[str, object]]] | None = None,
+    findings: Sequence[Mapping[str, object]] | None = None,
 ) -> Handler:
     """Wazuh's manager API and its indexer in one server, which at home are two on ports of their
     own. Each is told by how a request signs in: the manager gives a token for a user and
@@ -2071,7 +2072,10 @@ def wazuh(
     are the documents of the ``wazuh-states-*`` indices, by what the index is about
     (``vulnerabilities``, ``system``, ``interfaces``, ``networks``, ``packages`` and ``ports``,
     see ``sample_wazuh_states``), and a search of one answers with up to the ``size`` it asks for,
-    of those whose state is among the ``interface.state`` it filters by, if it does."""
+    of those whose state is among the ``interface.state`` it filters by, if it does.
+
+    It is a Wazuh 4, which refuses its user the findings, unless it is given ``findings``: then it
+    is a Wazuh 5, which has those in place of the alerts and refuses the alerts."""
     token = "eyJhbGciOiJFUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhcmVzZ2F0ZSJ9.c3RhbmQtaW4"  # nosec B105: made up
     login = _basic(username, password)
 
@@ -2084,9 +2088,13 @@ def wazuh(
             return Answer(body=token, headers={"Content-Type": "text/plain"})
         if credential == f"Bearer {token}":
             if path == "/":
-                return _json({"data": {"title": "Wazuh App REST API", "api_version": "4.9.2"}})
+                version = "4.9.2" if findings is None else "5.0.0"
+                return _json({"data": {"title": "Wazuh App REST API", "api_version": version}})
             if path == "/agents":
                 return _wazuh_agents(seen, agents)
+            if path == "/security/users/me/policies":
+                may = {"agent:read": {"agent:id:*": "allow"}, "rbac_mode": "white"}
+                return _json({"data": may, "error": 0})
         elif credential == login:
             if path == "/":
                 return _json(
@@ -2098,7 +2106,13 @@ def wazuh(
                     }
                 )
             if path == "/wazuh-alerts-*/_search" and seen.method == "POST":
-                return _wazuh_search(seen, alerts)
+                if findings is not None:
+                    return _wazuh_refusal()
+                return _wazuh_search(seen, alerts, "timestamp")
+            if path == "/wazuh-findings-v5-*/_search" and seen.method == "POST":
+                if findings is None:
+                    return _wazuh_refusal()
+                return _wazuh_search(seen, findings, "@timestamp")
             if seen.method == "POST" and (index := _wazuh_state_index(path)) is not None:
                 return _wazuh_states_search(seen, (states or {}).get(index, ()))
         else:
@@ -2169,17 +2183,27 @@ def _wazuh_agents(seen: Seen, agents: Sequence[Mapping[str, object]]) -> Answer:
     )
 
 
-def _wazuh_search(seen: Seen, alerts: Sequence[Mapping[str, object]]) -> Answer:
+def _wazuh_refusal() -> Answer:
+    """What the indexer's security plugin answers a user whose role doesn't allow a search."""
+    reason = "no permissions for [indices:data/read/search] and User [name=aresgate]"
+    return _json({"error": {"type": "security_exception", "reason": reason}, "status": 403}, 403)
+
+
+def _wazuh_search(seen: Seen, hits: Sequence[Mapping[str, object]], field: str) -> Answer:
     asked: dict[str, Any] = json.loads(seen.body or b"{}")
-    bound = asked.get("query", {}).get("range", {}).get("timestamp", {}).get("gte")
+    bound = asked.get("query", {}).get("range", {}).get(field, {}).get("gte")
     since = datetime.fromisoformat(bound) if bound else datetime.min.replace(tzinfo=UTC)
-    found = sorted(
-        (hit for hit in alerts if _alert_time(hit) >= since), key=_alert_time, reverse=True
-    )
+
+    def at(hit: Mapping[str, object]) -> datetime:
+        return datetime.fromisoformat(str(cast("Mapping[str, object]", hit["_source"])[field]))
+
+    found = sorted((hit for hit in hits if at(hit) >= since), key=at, reverse=True)
     return _json(
         {
             "took": 1,
             "timed_out": False,
+            # A pattern that no index matches says so here.
+            "_shards": {"total": 1 if hits else 0},
             # As OpenSearch gives it: how many matched, whatever number of them are returned.
             "hits": {
                 "total": {"value": len(found), "relation": "eq"},
@@ -2188,11 +2212,6 @@ def _wazuh_search(seen: Seen, alerts: Sequence[Mapping[str, object]]) -> Answer:
             },
         }
     )
-
-
-def _alert_time(hit: Mapping[str, object]) -> datetime:
-    alert = cast("Mapping[str, object]", hit["_source"])
-    return datetime.fromisoformat(str(alert["timestamp"]))
 
 
 def sample_wazuh_alerts(now: datetime) -> list[dict[str, object]]:
@@ -2304,6 +2323,65 @@ def sample_wazuh_alerts(now: datetime) -> list[dict[str, object]]:
                 "location": "/var/log/auth.log",
             },
         },
+    ]
+
+
+def sample_wazuh_findings(now: datetime) -> list[dict[str, object]]:
+    """Three findings as a Wazuh 5 indexer holds them, the way the findings data stream's
+    template lays them out: a login that failed from the internet, a critical one about a changed
+    file, and one from two hours ago, which a search of the last half hour leaves out."""
+
+    def at(minutes: float) -> str:
+        return (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.889318808Z")
+
+    def finding(
+        number: int, minutes: float, rule: Mapping[str, object], **rest: object
+    ) -> dict[str, object]:
+        return {
+            "_index": ".ds-wazuh-findings-v5-system-activity-000001",
+            "_id": f"wz-finding-{number}",
+            "_source": {
+                "@timestamp": at(minutes),
+                "wazuh": {
+                    "agent": {"id": "001", "name": "web1", "host": {"hostname": "web1"}},
+                    "rule": rule,
+                    "integration": {"name": "linux", "decoders": ["decoder/sshd/0"]},
+                },
+                **rest,
+            },
+        }
+
+    failed_login = {
+        "id": "5f0c1a52-9d1e-4a5b-9a7e-1c2d3e4f5a6b",
+        "title": "SSH authentication failure",
+        "level": "medium",
+        "mitre": {
+            "technique": {"id": ["T1110"], "name": ["Brute Force"]},
+            "tactic": {"id": ["TA0006"], "name": ["Credential Access"]},
+        },
+        "compliance": {"pci_dss": ["10.2"]},
+        "tags": ["attack.credential-access"],
+    }
+    return [
+        finding(
+            1,
+            2,
+            failed_login,
+            source={"ip": "198.51.100.7", "port": 51514},
+            user={"name": "admin"},
+            event={"original": "Invalid user admin from 198.51.100.7", "outcome": "failure"},
+        ),
+        finding(
+            2,
+            9,
+            {
+                "id": "b7a1f0c3-2d4e-4f6a-8b9c-0d1e2f3a4b5c",
+                "title": "Password file changed",
+                "level": "critical",
+            },
+            file={"path": "/etc/passwd"},
+        ),
+        finding(3, 120, failed_login, source={"ip": "203.0.113.50"}),
     ]
 
 

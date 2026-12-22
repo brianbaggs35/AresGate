@@ -8,6 +8,10 @@ Every release's notes are here, newest first. The format follows
 
 ### Added
 
+- **Wazuh 5.** Its findings are read as alerts, and its manager's agents as before, alongside
+  Wazuh 4 as it was. AresGate tells the two apart by looking, so there is nothing to set; after
+  upgrading Wazuh, give the indexer user's role read on `wazuh-findings-v5-*`. Built from Wazuh's
+  5.0 sources and not yet tried against a running Wazuh 5.
 - **Autopilot.** One switch under **Settings > Autopilot**, off until you turn it on. While it is on,
   the AI's decisions count without waiting for review, what it is sure is a false positive is
   cleared, incidents that have gone quiet (repeats, old ones and knocks at the door) are resolved,

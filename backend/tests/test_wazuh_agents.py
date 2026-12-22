@@ -341,6 +341,22 @@ class TestRunningAgainstWazuh:
         assert record.last_error == probes.NO_AGENTS_LISTED
         assert stored_counts(session) == []
 
+    def test_a_wazuh_5_with_no_agents_yet_is_counted_as_none(
+        self, session: Session, settings: Settings, engine: Engine, serve: Serve
+    ) -> None:
+        """Its manager doesn't list itself, and says this user may read agents."""
+        certificate = make_certificate()
+        started = serve(wazuh(USER, PASSWORD, findings=[]), certificate)
+        connect(session, settings, started.url, certificate)
+
+        collect(settings, engine, Agents())
+
+        assert health(session).consecutive_failures == 0
+        assert stored_counts(session) == [
+            {"active": 0, "disconnected": 0, "pending": 0, "never_connected": 0}
+        ]
+        assert started.seen[-1].path == "/security/users/me/policies"
+
     @pytest.mark.parametrize(
         "reply", [["nothing"], {"data": []}, {"data": {"total": 3}}, {"message": "hello"}]
     )

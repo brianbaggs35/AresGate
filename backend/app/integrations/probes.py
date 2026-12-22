@@ -681,17 +681,30 @@ def wazuh_agent_rows(reply: Reply) -> list[object] | None:
 
 
 NO_AGENTS_LISTED = (
-    "The Wazuh manager accepted the sign-in, but lists no agents to this user, not even the "
-    "manager itself (agent 000). That is what a user whose role doesn't allow reading agents "
-    "sees. Link the agents_readonly role to the user."
+    "The Wazuh manager accepted the sign-in, but lists no agents to this user, and doesn't say "
+    "the user may read them. That is what a user whose role doesn't allow reading agents sees "
+    "(Wazuh 4 also lists the manager itself, agent 000, to one who may). Link the "
+    "agents_readonly role to the user."
 )
+
+
+async def may_read_agents(client: ApiClient, headers: Mapping[str, str]) -> bool:
+    """Whether the manager says this user may read every agent. Asked when it lists none: a
+    Wazuh 5 manager doesn't list itself, so one with no agents enrolled yet lists none to
+    anyone, and only the user's permissions tell that from a user who may not."""
+    reply = await client.request("GET", "/security/users/me/policies", headers=headers)
+    answer = as_object(reply.json()) if reply.ok else None
+    data = as_object(answer.get("data")) if answer else None
+    read = as_object(data.get("agent:read")) if data else None
+    return read is not None and read.get("agent:id:*") == "allow"
 
 
 async def wazuh_manager(client: ApiClient, target: Target) -> Verdict:
     """Signs in, then asks the API about itself with the token, and for one agent. The manager
-    lists itself as agent 000 to a user whose role may read agents, and nothing at all to one
-    whose role may not (the API answers that with an empty list, not with a refusal), so an empty
-    list is what a user without the right role looks like."""
+    of Wazuh 4 lists itself as agent 000 to a user whose role may read agents, and nothing at
+    all to one whose role may not (the API answers that with an empty list, not with a
+    refusal). Wazuh 5's lists only the agents, so when the list is empty the user's permissions
+    are asked too."""
     token = await wazuh_sign_in(client, target)
     if isinstance(token, Verdict):
         return token
@@ -711,7 +724,7 @@ async def wazuh_manager(client: ApiClient, target: Target) -> Verdict:
     agents = wazuh_agent_rows(listed)
     if agents is None:
         return unexpected(THE_MANAGER)
-    if not agents:
+    if not agents and not await may_read_agents(client, bearer):
         return Verdict(False, NO_AGENTS_LISTED)
     return Verdict(
         True,
@@ -722,10 +735,13 @@ async def wazuh_manager(client: ApiClient, target: Target) -> Verdict:
 
 WAZUH_INDEXER = "The Wazuh indexer"
 THE_INDEXER = "the Wazuh indexer"
+# Wazuh 4 writes its alerts to the first, and Wazuh 5, which has findings in their place, to the
+# second.
 WAZUH_ALERTS = "/wazuh-alerts-*/_search"
+WAZUH_FINDINGS = "/wazuh-findings-v5-*/_search"
 WAZUH_STATES = "/wazuh-states-*/_search"
 # The index patterns a user has to be allowed to read, for what each is about.
-ALERT_INDICES = "wazuh-alerts-*"
+ALERT_INDICES = "wazuh-alerts-* (Wazuh 4) or wazuh-findings-v5-* (Wazuh 5)"
 STATE_INDICES = "wazuh-states-*"
 # The most of an indexer's answer that is read. A search asks for hundreds of alerts or thousands
 # of documents, each with more in it than AresGate reads, so its answer is far over what other
@@ -798,18 +814,47 @@ async def wazuh_search(
     )
 
 
+@dataclass(frozen=True)
+class AlertsReply:
+    """What the indexer answered to the search for the alerts, and whether what it searched is
+    Wazuh 5's findings or Wazuh 4's alerts."""
+
+    reply: Reply
+    findings: bool
+
+
+def _no_index(reply: Reply) -> bool:
+    """Whether a search says that its pattern matched no index, which a wildcard does without
+    an error."""
+    answer = as_object(reply.json())
+    shards = as_object(answer.get("_shards")) if answer else None
+    return shards is not None and shards.get("total") == 0
+
+
 async def wazuh_alerts_search(
-    client: ApiClient, target: Target, body: Mapping[str, object]
-) -> Reply:
-    """A search of the indexer's ``wazuh-alerts-*`` indices. The test and the collector that
-    reads the alerts both ask this way, so a test that passes means the collector is allowed to
-    do what it does."""
-    return await wazuh_search(client, target, WAZUH_ALERTS, body)
+    client: ApiClient, target: Target, query: Callable[[str], Mapping[str, object]]
+) -> AlertsReply:
+    """A search for the alerts, whichever Wazuh wrote them: Wazuh 5's findings if the indexer
+    has any, else Wazuh 4's alerts. ``query`` makes the body, given the field that holds each
+    one's time. The test and the collector both ask this way, so a test that passes means the
+    collector is allowed to do what it does.
+
+    A role written for Wazuh 4 is refused the findings, and one written for Wazuh 5 the alerts,
+    so a refusal of one is only the answer if the other is refused too."""
+    findings = await wazuh_search(client, target, WAZUH_FINDINGS, query("@timestamp"))
+    empty = findings.ok and _no_index(findings)
+    if findings.status not in (403, 404) and not empty:
+        return AlertsReply(findings, True)
+    alerts = await wazuh_search(client, target, WAZUH_ALERTS, query("timestamp"))
+    # A Wazuh 5 that has found nothing yet, asked by a user with no role for Wazuh 4's alerts.
+    if empty and (alerts.status == 403 or (alerts.ok and _no_index(alerts))):
+        return AlertsReply(findings, True)
+    return AlertsReply(alerts, False)
 
 
-def _stored(total: object) -> str:
-    """How many alerts the indexer says it holds, as a sentence, or nothing if it doesn't say
-    in a way that is understood. Its count stops at 10,000 unless it is asked for more."""
+def _stored(total: object, noun: str) -> str:
+    """How many alerts (or findings) the indexer says it holds, as a sentence, or nothing if it
+    doesn't say in a way that is understood. Its count stops at 10,000 unless asked for more."""
     count, exact = None, True
     if isinstance(total, int) and not isinstance(total, bool):
         count = total
@@ -823,7 +868,7 @@ def _stored(total: object) -> str:
         return " It holds none yet."
     if not exact:
         return f" It holds {count:,} or more."
-    return f" It holds {count:,} {'alert' if count == 1 else 'alerts'}."
+    return f" It holds {count:,} {noun if count == 1 else f'{noun}s'}."
 
 
 async def _states_gap(client: ApiClient, target: Target) -> str:
@@ -845,17 +890,18 @@ async def wazuh_indexer(client: ApiClient, target: Target) -> Verdict:
     one with Wazuh's own read-only example role. What the agents report is searched the same way
     and, if the user is refused it, the test still passes and says what to add, since the alerts
     don't need it."""
-    reply = await wazuh_alerts_search(client, target, {"size": 0})
-    if bad := indexer_problem(reply):
+    searched = await wazuh_alerts_search(client, target, lambda _: {"size": 0})
+    if bad := indexer_problem(searched.reply):
         return bad
-    answer = as_object(reply.json())
+    answer = as_object(searched.reply.json())
     found = as_object(answer.get("hits")) if answer else None
     if found is None or as_array(found.get("hits")) is None:
         return unexpected(THE_INDEXER)
+    noun = "finding" if searched.findings else "alert"
     return Verdict(
         True,
-        f"{WAZUH_INDEXER} answered, and the user can search the alerts."
-        f"{_stored(found.get('total'))}{await _states_gap(client, target)}",
+        f"{WAZUH_INDEXER} answered, and the user can search the {noun}s."
+        f"{_stored(found.get('total'), noun)}{await _states_gap(client, target)}",
     )
 
 

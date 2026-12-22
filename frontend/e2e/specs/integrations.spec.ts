@@ -102,6 +102,19 @@ test.describe('integrations', () => {
     await expect(page).toHaveURL('/integrations/ntopng')
   })
 
+  test('says what both Wazuh 4 and Wazuh 5 need the indexer user to read', async ({
+    integration,
+  }) => {
+    await integration.goto('wazuh')
+    await integration.guideOpen.click()
+
+    const indexer = integration.guidePart('indexer')
+    await expect(indexer).toContainText('wazuh-alerts-*')
+    await expect(indexer).toContainText('wazuh-findings-v5-*')
+    await integration.guideClose.click()
+    await expect(integration.guide).toBeHidden()
+  })
+
   test('has instructions for every connection of every integration, from its own documentation', async ({
     integration,
   }) => {

@@ -842,13 +842,18 @@ NOBODY: dict[str, object] = {
 
 
 def wazuh_manager_router(
-    jwt: str = "eyJ.token.value", info: object | None = None, agents: object | None = None
+    jwt: str = "eyJ.token.value",
+    info: object | None = None,
+    agents: object | None = None,
+    policies: object | None = None,
 ) -> Router:
     def route(seen: Seen) -> Answer:
         if seen.path == "/security/user/authenticate":
             return Answer(body=jwt)
         if seen.path == "/agents":
             return json_answer(agents if agents is not None else ITSELF)
+        if seen.path == "/security/users/me/policies":
+            return json_answer(policies if policies is not None else {"data": {}, "error": 0})
         return json_answer(
             info if info is not None else {"data": {"api_version": "4.9.0"}, "error": 0}
         )
@@ -898,7 +903,53 @@ def test_a_manager_that_lists_no_agents_to_the_user_says_the_role_is_missing(
 
     assert result == Verdict(False, probes.NO_AGENTS_LISTED)
     assert "agents_readonly" in result.message
-    assert len(server.seen) == 3
+    assert [seen.path for seen in server.seen][-2:] == ["/agents", "/security/users/me/policies"]
+
+
+def test_a_manager_with_no_agents_passes_a_user_who_may_read_them(serve: Serve) -> None:
+    """A Wazuh 5 manager doesn't list itself, so one with no agents enrolled lists none."""
+    may = {"data": {"agent:read": {"agent:id:*": "allow"}, "rbac_mode": "white"}, "error": 0}
+
+    result, server, _ = verdict(
+        serve,
+        "wazuh",
+        "manager",
+        wazuh_manager_router(info={"data": {"api_version": "5.0.0"}}, agents=NOBODY, policies=may),
+        options=MANAGER_OPTIONS,
+        secrets=MANAGER_SECRETS,
+    )
+
+    assert result == Verdict(
+        True, "The Wazuh manager answered: API version 5.0.0, and the user can list its agents."
+    )
+    asked = server.seen[-1]
+    assert (asked.method, asked.path) == ("GET", "/security/users/me/policies")
+    assert asked.headers["authorization"] == "Bearer eyJ.token.value"
+
+
+@pytest.mark.parametrize(
+    "policies",
+    [
+        [],
+        {"data": []},
+        {"data": {"agent:read": []}},
+        {"data": {"agent:read": {"agent:id:*": "deny"}}},
+        {"data": {"agent:read": {"agent:group:web": "allow"}}},
+    ],
+)
+def test_permissions_that_dont_allow_every_agent_leave_the_role_missing(
+    serve: Serve, policies: object
+) -> None:
+    result, _, _ = verdict(
+        serve,
+        "wazuh",
+        "manager",
+        wazuh_manager_router(agents=NOBODY, policies=policies),
+        options=MANAGER_OPTIONS,
+        secrets=MANAGER_SECRETS,
+    )
+
+    assert result == Verdict(False, probes.NO_AGENTS_LISTED)
 
 
 @pytest.mark.parametrize("token", ["", "two words", "x" * 5000])
@@ -1020,27 +1071,43 @@ def lacking(permission: str) -> Answer:
     )
 
 
-def indexer_security(allowed: set[str], total: object = None, *, states: bool = True) -> Router:
+FINDINGS = "/wazuh-findings-v5-*/_search"
+ALERTS = "/wazuh-alerts-*/_search"
+STATES = "/wazuh-states-*/_search"
+
+
+def searched(total: object = None, *, shards: int | None = 1) -> Answer:
+    """A search that matched nothing to return. ``shards`` is 0 where no index matched."""
+    hits: dict[str, object] = {"max_score": None, "hits": []}
+    if total is not None:
+        hits["total"] = total
+    answer: dict[str, object] = {"took": 1, "timed_out": False, "hits": hits}
+    if shards is not None:
+        answer["_shards"] = {"total": shards}
+    return json_answer(answer)
+
+
+def indexer_security(
+    allowed: set[str], total: object = None, *, states: bool = True, wazuh: int = 4
+) -> Router:
     """An indexer whose user holds these permissions. It answers as OpenSearch does: 401 to a user
     it doesn't know, 403 naming the permission to one who lacks it, and for a search the hits. The
-    user may search ``wazuh-states-*`` too unless ``states`` is false, as one made before the
-    vulnerabilities and the inventory were read may not."""
+    user's role is for the alerts of a Wazuh 4, or for the findings of a Wazuh 5 (``wazuh``), so
+    a search for the other's is refused. The user may search ``wazuh-states-*`` too unless
+    ``states`` is false, as one made before the vulnerabilities and the inventory were read may
+    not."""
+    own = ALERTS if wazuh == 4 else FINDINGS
 
     def route(seen: Seen) -> Answer:
         if basic(seen) != ("reader", "pw-123456"):
             return Answer(status=401, body="Unauthorized")
-        searching = seen.method == "POST" and seen.path in (
-            "/wazuh-alerts-*/_search",
-            "/wazuh-states-*/_search",
-        )
+        searching = seen.method == "POST" and seen.path in (FINDINGS, ALERTS, STATES)
         needed = SEARCH_NEEDS if searching else ROOT_NEEDS
-        if needed not in allowed or (seen.path == "/wazuh-states-*/_search" and not states):
+        refused = seen.path not in (own, STATES) or (seen.path == STATES and not states)
+        if needed not in allowed or (searching and refused):
             return lacking(needed)
         if searching:
-            hits: dict[str, object] = {"max_score": None, "hits": []}
-            if total is not None:
-                hits["total"] = total
-            return json_answer({"took": 1, "timed_out": False, "hits": hits})
+            return searched(total)
         return json_answer({"name": "node-1", "version": {"number": "2.19.1"}})
 
     return route
@@ -1070,15 +1137,18 @@ def test_the_wazuh_indexer_is_asked_to_search_the_alerts_the_way_the_collector_d
         True,
         "The Wazuh indexer answered, and the user can search the alerts. It holds 1,204 alerts.",
     )
-    asked, states = server.seen
-    assert (asked.method, asked.path) == ("POST", "/wazuh-alerts-*/_search")
+    findings, asked, states = server.seen
+    # A Wazuh 5's findings are asked for first, and refused by a Wazuh 4's read-only user.
+    assert (findings.method, findings.path) == ("POST", FINDINGS)
+    assert (asked.method, asked.path) == ("POST", ALERTS)
     assert json.loads(asked.body) == {"size": 0}
     assert basic(asked) == ("reader", "pw-123456")
-    assert (states.method, states.path) == ("POST", "/wazuh-states-*/_search")
+    assert (states.method, states.path) == ("POST", STATES)
     assert json.loads(states.body) == {"size": 0}
     assert [(call.method, call.path) for call in log.calls] == [
-        ("POST", "/wazuh-alerts-*/_search"),
-        ("POST", "/wazuh-states-*/_search"),
+        ("POST", FINDINGS),
+        ("POST", ALERTS),
+        ("POST", STATES),
     ]
 
 
@@ -1092,10 +1162,7 @@ def test_a_user_who_may_only_search_the_alerts_passes_without_the_root_page(
     result, server, _ = indexer(serve, indexer_security({SEARCH_NEEDS}))
 
     assert result.ok
-    assert [seen.path for seen in server.seen] == [
-        "/wazuh-alerts-*/_search",
-        "/wazuh-states-*/_search",
-    ]
+    assert [seen.path for seen in server.seen] == [FINDINGS, ALERTS, STATES]
 
 
 @pytest.mark.parametrize(
@@ -1147,8 +1214,8 @@ def test_a_user_who_may_not_search_the_alerts_is_told_which_permission_to_give(
         False,
         "The Wazuh indexer accepted the sign-in, but the user isn't allowed to read the alerts "
         "(HTTP 403). It says the user has no permission for indices:data/read/search. Give the "
-        "user's role the index permission read on wazuh-alerts-*, and map the user to the role "
-        "(Mapped users).",
+        "user's role the index permission read on wazuh-alerts-* (Wazuh 4) or wazuh-findings-v5-* "
+        "(Wazuh 5), and map the user to the role (Mapped users).",
     )
 
 
@@ -1224,8 +1291,8 @@ def test_a_refusal_that_names_no_permission_quotes_nothing_the_indexer_said(
 
     assert result.message == (
         "The Wazuh indexer accepted the sign-in, but the user isn't allowed to read the alerts "
-        "(HTTP 403). Give the user's role the index permission read on wazuh-alerts-*, and map "
-        "the user to the role (Mapped users)."
+        "(HTTP 403). Give the user's role the index permission read on wazuh-alerts-* (Wazuh 4) "
+        "or wazuh-findings-v5-* (Wazuh 5), and map the user to the role (Mapped users)."
     )
 
 
@@ -1248,6 +1315,83 @@ def test_the_wazuh_indexer_that_does_not_answer_properly_is_explained(
 
     assert not result.ok
     assert message in result.message
+
+
+@pytest.mark.parametrize(
+    ("total", "sentence"),
+    [
+        ({"value": 0, "relation": "eq"}, " It holds none yet."),
+        ({"value": 1, "relation": "eq"}, " It holds 1 finding."),
+        ({"value": 7, "relation": "eq"}, " It holds 7 findings."),
+    ],
+)
+def test_the_indexer_of_a_wazuh_5_is_asked_to_search_its_findings(
+    serve: Serve, total: object, sentence: str
+) -> None:
+    result, server, _ = indexer(serve, indexer_security({SEARCH_NEEDS}, total, wazuh=5))
+
+    assert result == Verdict(
+        True, f"The Wazuh indexer answered, and the user can search the findings.{sentence}"
+    )
+    assert [seen.path for seen in server.seen] == [FINDINGS, STATES]
+
+
+def test_a_wazuh_5_that_has_found_nothing_yet_passes(serve: Serve) -> None:
+    """No findings data stream exists yet, and the user has no role for Wazuh 4's alerts."""
+
+    def route(seen: Seen) -> Answer:
+        if seen.path == ALERTS:
+            return lacking(SEARCH_NEEDS)
+        return searched({"value": 0}, shards=0)
+
+    result, server, _ = indexer(serve, route)
+
+    assert result.ok
+    assert "can search the findings. It holds none yet." in result.message
+    assert [seen.path for seen in server.seen] == [FINDINGS, ALERTS, STATES]
+
+
+@pytest.mark.parametrize(
+    ("alerts", "found"),
+    [
+        # A user allowed both, on a Wazuh 4: no findings, so the alerts are what there is.
+        (searched({"value": 3}), "search the alerts. It holds 3 alerts."),
+        # One on a new Wazuh that has neither yet.
+        (searched({"value": 0}, shards=0), "search the findings. It holds none yet."),
+    ],
+)
+def test_a_user_allowed_both_is_told_about_the_kind_the_indexer_has(
+    serve: Serve, alerts: Answer, found: str
+) -> None:
+    def route(seen: Seen) -> Answer:
+        return alerts if seen.path == ALERTS else searched({"value": 0}, shards=0)
+
+    result, _, _ = indexer(serve, route)
+
+    assert result.ok
+    assert found in result.message
+
+
+@pytest.mark.parametrize("status", [401, 500, 503])
+def test_an_error_over_the_findings_is_said_without_asking_for_the_alerts(
+    serve: Serve, status: int
+) -> None:
+    result, server, _ = indexer(serve, lambda seen: Answer(status=status))
+
+    assert not result.ok
+    assert f"HTTP {status}" in result.message
+    assert [seen.path for seen in server.seen] == [FINDINGS]
+
+
+def test_an_error_over_the_alerts_is_not_hidden_by_an_empty_search_of_the_findings(
+    serve: Serve,
+) -> None:
+    def route(seen: Seen) -> Answer:
+        return Answer(status=503) if seen.path == ALERTS else searched(shards=0)
+
+    result, _, _ = indexer(serve, route)
+
+    assert result == Verdict(False, "The Wazuh indexer answered HTTP 503.")
 
 
 @pytest.mark.parametrize("body", ["null", "[]", '[{"id": 1, "value": "192.0.2.1"}]', " null\n"])
