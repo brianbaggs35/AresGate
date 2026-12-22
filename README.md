@@ -60,6 +60,7 @@ published release instead of building it, and updating.
 | [Design rules](DOCS/ui.md) | The parts every page of the web app is built from, and the rules for new ones |
 | [The look](DOCS/design.md) | What the web app should feel like, where the ideas come from, and the rules for motion |
 | [Integrations](DOCS/integrations.md) | Connecting OPNsense (with Suricata, CrowdSec, OpenVPN, Zenarmor and more), ntopng, Wazuh, CrowdSec and VirusTotal |
+| [Autopilot](DOCS/autopilot.md) | One switch that has AresGate review, classify and tidy up by itself, what it never does, and taking things back |
 | [Threats](DOCS/threats.md) | How reports become a few threats: counted once, grouped, told from background, and tuned to your network |
 | [Trust](DOCS/trust.md) | Telling AresGate that something is fine, from where you see it, for every program at once |
 | [Alerts](DOCS/alerts.md) | Sending alerts to a Discord channel or an email address, and how the webhook's address and the mail password are kept safe |

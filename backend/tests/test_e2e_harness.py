@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app import config as config_module
 from app.agents import service as agents_service
 from app.alerts import destinations
+from app.autopilot import settings as autopilot_settings
 from app.collectors import health
 from app.collectors.health import WORKER, WorkerState
 from app.config import Settings
@@ -185,6 +186,8 @@ def test_the_row_counts_say_what_each_table_holds(e2e: TestClient, session: Sess
         "alert_deliveries": 0,
         "alert_destinations": 0,
         "audit_events": 0,
+        "autopilot_actions": 0,
+        "autopilot_settings": 0,
         "collector_health": 0,
         "credentials": 0,
         "dashboard_layouts": 0,
@@ -319,6 +322,8 @@ def test_cleaning_replaces_everything_with_the_baseline(e2e: TestClient, session
             "devices",
             "credentials",
             "collector_health",
+            "autopilot_settings",
+            "autopilot_actions",
             "audit_events",
             "asset_profiles",
             "alert_destinations",
@@ -1543,6 +1548,22 @@ def test_it_tells_the_destinations_of_the_incidents_there_are(
     seen = e2e.get(f"/api/__test__/stand-ins/{started['id']}/requests").json()
     assert len(seen) == 1
     assert row.id
+
+
+def test_autopilot_makes_a_pass_when_a_test_says(e2e: TestClient, session: Session) -> None:
+    e2e.post("/api/__test__/database/clean")
+    e2e.post(
+        "/api/__test__/factories/incidents",
+        json={"incidents": [{"severity": "low", "idle_days": 5}]},
+    )
+    off = e2e.post("/api/__test__/autopilot/run").json()
+    autopilot_settings.save(session, True, utcnow())
+    session.commit()
+
+    on = e2e.post("/api/__test__/autopilot/run").json()
+
+    nothing = {"reviewed": 0, "cleared": 0, "closed": 0, "findings": 0}
+    assert (off, on) == (nothing, {**nothing, "closed": 1})
 
 
 def test_it_tells_of_a_threat_and_then_says_it_was_stood_down(

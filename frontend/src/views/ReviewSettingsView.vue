@@ -9,6 +9,7 @@ import {
   type ReviewDraft,
   type ReviewSettings,
 } from '@/api/review'
+import AutopilotNote from '@/components/AutopilotNote.vue'
 import LoadError from '@/components/LoadError.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { REVIEW_MODE, autoFromSentence } from '@/review'
@@ -93,6 +94,10 @@ onMounted(load)
     data-test="review-settings-loading"
   />
   <template v-else>
+    <AutopilotNote
+      v-if="kept.autopilot"
+      words="no decision waits for you, whatever is chosen here."
+    />
     <SectionCard
       title="How much waits for you"
       description="The AI may always raise an alarm on its own. This is about what it would set aside, as harmless or as a probe."

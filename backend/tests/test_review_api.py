@@ -321,6 +321,7 @@ class TestTheSettings:
             "default_mode": "all",
             "default_auto_from": 85,
             "min_auto_from": 50,
+            "autopilot": False,
             "updated_at": None,
         }
 

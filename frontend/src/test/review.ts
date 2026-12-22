@@ -55,6 +55,7 @@ export function reviewSettings(changes: Partial<ReviewSettings> = {}): ReviewSet
     default_mode: 'all',
     default_auto_from: 85,
     min_auto_from: 50,
+    autopilot: false,
     updated_at: null,
     ...changes,
   }

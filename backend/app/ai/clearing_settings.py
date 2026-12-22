@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.ai import limits
 from app.audit import Action
+from app.autopilot import settings as autopilot
 from app.events.event import Severity
 from app.incidents import attention
 from app.incidents.verdicts import MUTING
@@ -41,6 +42,8 @@ MAX_MINIMUM: Final = 99
 MAX_CAP: Final = 500
 DEFAULT_MINIMUM: Final = PRESETS["balanced"]
 DEFAULT_CAP: Final = 25
+# The least the cap is while Autopilot is on, so that a busy day doesn't fill the review queue.
+AUTOPILOT_CAP: Final = 200
 # What the cap counts over.
 CAP_PERIOD: Final = timedelta(hours=24)
 
@@ -71,6 +74,16 @@ def load(db: Session) -> Policy:
     return Policy(
         row.mode, row.minimum, tuple(row.classes), tuple(row.sources), row.ceiling, row.daily_cap
     )
+
+
+def in_effect(db: Session) -> Policy:
+    """What applies now: the saved settings, except that with Autopilot on the AI clears by itself,
+    with room for at least ``AUTOPILOT_CAP`` a day. What it may clear stays as the owner set it."""
+    policy = load(db)
+    if not autopilot.enabled(db):
+        return policy
+    cap = max(policy.daily_cap, AUTOPILOT_CAP)
+    return Policy("automatic", policy.minimum, policy.kinds, policy.sources, policy.ceiling, cap)
 
 
 def save(db: Session, policy: Policy, now: datetime) -> bool:

@@ -12,6 +12,7 @@ from app.agents import run as agents
 from app.ai import gateway
 from app.ai import run as ai
 from app.alerts import notify
+from app.autopilot import run as autopilot
 from app.baselines import run as baselines
 from app.collectors.scheduler import Scheduler
 from app.config import Settings, get_settings
@@ -71,6 +72,7 @@ async def serve(settings: Settings) -> None:
             fingerbank.run(new_session, settings, recorder, enabled=collecting(settings))
         )
         work.create_task(packets.run(new_session, settings, recorder, enabled=collecting(settings)))
+        work.create_task(autopilot.run(new_session, enabled=collecting(settings)))
         work.create_task(
             notify.run(
                 settings,

@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
 from app.api.deps import Db, SignedIn, record_audit, signed_in
 from app.audit import Action, Outcome
+from app.autopilot import settings as autopilot
 from app.events.event import Severity
 from app.models import ReviewSettings
 from app.review import service, settings
@@ -125,6 +126,8 @@ class SettingsOut(BaseModel):
     default_mode: Mode
     default_auto_from: int
     min_auto_from: int
+    # Whether Autopilot is on, under which no decision waits whatever the mode here says.
+    autopilot: bool
     updated_at: AwareDatetime | None
 
 
@@ -221,6 +224,7 @@ def _settings(db: Db) -> SettingsOut:
         default_mode=cast(Mode, settings.DEFAULT_MODE),
         default_auto_from=settings.DEFAULT_AUTO_FROM,
         min_auto_from=settings.MIN_AUTO_FROM,
+        autopilot=autopilot.enabled(db),
         updated_at=row.updated_at if row else None,
     )
 

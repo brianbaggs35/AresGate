@@ -19,6 +19,7 @@ import { BaselinesPage } from './pages/baselines-page'
 import { FlowPage } from './pages/flow-page'
 import { IncidentPage } from './pages/incident-page'
 import { IncidentResponsePage } from './pages/incident-response-page'
+import { AutopilotPage } from './pages/autopilot-page'
 import { RetentionSettingsPage } from './pages/retention-settings-page'
 import { ClearedPage } from './pages/cleared-page'
 import { ScannersPage } from './pages/scanners-page'
@@ -107,6 +108,8 @@ export interface AresGateFixtures {
   kind: KindPage
   /** The settings page for how a threat is told from background. */
   threatSettings: ThreatSettingsPage
+  /** The settings page for letting AresGate run itself. */
+  autopilot: AutopilotPage
   /** The passkey device every page has, which unlocks itself. Chromium only. */
   authenticator: VirtualAuthenticator
   /** Whether the page starts signed in as the baseline account, as most pages need. */
@@ -312,6 +315,10 @@ export const test = base.extend<AresGateFixtures, AresGateWorkerFixtures>({
 
   threatSettings: async ({ page }, use) => {
     await use(new ThreatSettingsPage(page))
+  },
+
+  autopilot: async ({ page }, use) => {
+    await use(new AutopilotPage(page))
   },
 
   signInElsewhere: async ({ browser, baseURL, baseline }, use) => {

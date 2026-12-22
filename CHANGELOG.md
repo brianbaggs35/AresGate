@@ -6,6 +6,14 @@ Every release's notes are here, newest first. The format follows
 
 ## 0.2.6
 
+### Added
+
+- **Autopilot.** One switch under **Settings > Autopilot**, off until you turn it on. While it is on,
+  the AI's decisions count without waiting for review, what it is sure is a false positive is
+  cleared, incidents that have gone quiet (repeats, old ones and knocks at the door) are resolved,
+  and agent findings that need nobody are settled. It only changes AresGate's own records, leaves
+  critical incidents and your own decisions alone, and lists what it tidied so you can take it back.
+
 ### Changed
 
 - The version is 0.2.6.

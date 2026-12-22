@@ -48,6 +48,8 @@ export interface Clearing extends ClearingDraft {
   max_cap: number
   /** How many verdicts it gave in the last 24 hours. */
   cleared_today: number
+  /** Whether Autopilot is on, which clears by itself whatever the mode says. */
+  autopilot: boolean
   /** Why it is not clearing by itself right now, in words, or null. */
   held: string | null
   updated_at: string | null

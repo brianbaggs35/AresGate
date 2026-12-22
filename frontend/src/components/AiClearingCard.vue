@@ -22,6 +22,7 @@ import {
   previewSentence,
   sameDraft,
 } from '@/aiClearing'
+import AutopilotNote from '@/components/AutopilotNote.vue'
 import LoadError from '@/components/LoadError.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useSessionStore } from '@/stores/session'
@@ -188,6 +189,10 @@ onBeforeUnmount(() => {
     />
     <v-skeleton-loader v-else-if="!kept || !draft" type="paragraph, paragraph" />
     <form v-else class="clearing" novalidate @submit.prevent="save">
+      <AutopilotNote
+        v-if="kept.autopilot"
+        words="the AI clears by itself, whatever is chosen under What it does."
+      />
       <fieldset class="clearing__group">
         <legend :id="modeId" class="text-title-small">What it does</legend>
         <v-radio-group

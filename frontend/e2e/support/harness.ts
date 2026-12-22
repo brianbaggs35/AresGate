@@ -74,7 +74,14 @@ export interface ActivityRecord {
   collectors: number
 }
 
-/** An attack that programs saw, as `createIncidents()` stores it. All of it is optional. */
+/** What a pass of Autopilot did. */
+export interface AutopilotReport {
+  reviewed: number
+  cleared: number
+  closed: number
+  findings: number
+}
+
 /** How a pass of the notifier went. */
 export interface NotifierReport {
   sent: number
@@ -82,6 +89,7 @@ export interface NotifierReport {
   failed: number
 }
 
+/** An attack that programs saw, as `createIncidents()` stores it. All of it is optional. */
 export interface IncidentRequest {
   /** Where it came from: a public address, since the documentation ranges are not outside the
    * network as far as the engine is concerned. The next of a few is used when it isn't given. */
@@ -671,6 +679,13 @@ export class Harness {
     return this.api
       .post('/api/__test__/notifier/run')
       .then((response) => readJson<NotifierReport>(response, 'Sending the alerts'))
+  }
+
+  /** Has Autopilot make one pass. The worker does nothing of its own in the tests. */
+  async runAutopilot(): Promise<AutopilotReport> {
+    return this.api
+      .post('/api/__test__/autopilot/run')
+      .then((response) => readJson<AutopilotReport>(response, 'Running Autopilot'))
   }
 
   /** Starts the agents that are due, runs everything that waits, once, and answers how many ran.

@@ -12,6 +12,7 @@ from app.ai import clearing, clearing_settings
 from app.ai.clearing_settings import Policy
 from app.api.deps import Db, SignedIn, record_audit, signed_in
 from app.audit import Action, Outcome
+from app.autopilot import settings as autopilot
 from app.incidents import rules
 from app.integrations import registry
 from app.models import AiClearingSettings, utcnow
@@ -62,6 +63,8 @@ class ClearingOut(BaseModel):
     # How many verdicts it gave in the last 24 hours, and why it is not clearing by itself now.
     cleared_today: int
     held: str | None
+    # Whether Autopilot is on, which clears by itself whatever the mode here says.
+    autopilot: bool
     updated_at: AwareDatetime | None
 
 
@@ -134,7 +137,8 @@ def _shown(db: Db) -> ClearingOut:
         max_minimum=clearing_settings.MAX_MINIMUM,
         max_cap=clearing_settings.MAX_CAP,
         cleared_today=clearing_settings.cleared_lately(db, now),
-        held=clearing_settings.held(db, policy, now),
+        held=clearing_settings.held(db, clearing_settings.in_effect(db), now),
+        autopilot=autopilot.enabled(db),
         updated_at=row.updated_at if row else None,
     )
 

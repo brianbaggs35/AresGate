@@ -18,6 +18,7 @@ from app.agents import run as agents
 from app.ai.gateway import Context
 from app.alerts import notify
 from app.api.deps import SettingsDep
+from app.autopilot import run as autopilot
 from app.collectors.health import WORKER
 from app.collectors.scheduler import Scheduler
 from app.db import get_session
@@ -810,6 +811,24 @@ async def run_notifier(request: Request, settings: SettingsDep, db: Db) -> Notif
         pace=0,
     )
     return NotifierReport(sent=report.sent, retrying=report.retrying, failed=report.failed)
+
+
+class AutopilotReport(BaseModel):
+    reviewed: int
+    cleared: int
+    closed: int
+    findings: int
+
+
+@router.post("/autopilot/run")
+def run_autopilot(db: Db) -> AutopilotReport:
+    """Has Autopilot make a pass, now, and answers what it did. The worker does nothing of its own
+    in the tests, so a test decides when it looks."""
+    new_session = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    done = autopilot.run_once(new_session)
+    return AutopilotReport(
+        reviewed=done.reviewed, cleared=done.cleared, closed=done.closed, findings=done.findings
+    )
 
 
 class AgentsRun(BaseModel):

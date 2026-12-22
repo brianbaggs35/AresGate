@@ -168,7 +168,7 @@ def get_queue(
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> QueueOut:
     """One list of the queue, newest first, with how many each list has."""
-    policy = clearing_settings.load(db)
+    policy = clearing_settings.in_effect(db)
     tuning = threat_settings.load(db)
     suggested = review_queue.waiting(db, policy, tuning)
     given = review_queue.cleared(db)

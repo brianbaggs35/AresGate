@@ -4,11 +4,12 @@ Nothing is stored until the owner first saves; until then every decision of the 
 The AI may always sound an alarm on its own, because a missed attack costs more than a look at a
 false one; what waits is what would set something aside."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from sqlalchemy.orm import Session
 
+from app.autopilot import settings as autopilot
 from app.models import ReviewSettings
 
 DEFAULT_MODE: Final = "all"
@@ -42,6 +43,12 @@ def load(db: Session) -> Policy:
     if row is None:
         return Policy()
     return Policy(row.mode, row.auto_from, row.learn)
+
+
+def in_effect(db: Session) -> Policy:
+    """What applies now: the saved settings, except that Autopilot reviews nothing by hand."""
+    policy = load(db)
+    return replace(policy, mode="auto") if autopilot.enabled(db) else policy
 
 
 def save(db: Session, policy: Policy) -> bool:

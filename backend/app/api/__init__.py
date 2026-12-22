@@ -16,6 +16,7 @@ from app.api import (
     assets,
     audit,
     auth,
+    autopilot,
     baselines,
     captures,
     chains,
@@ -60,6 +61,7 @@ api_router = APIRouter(dependencies=[Depends(require_same_origin)])
 api_router.include_router(health.router)
 api_router.include_router(setup.router)
 api_router.include_router(auth.router)
+api_router.include_router(autopilot.router)
 api_router.include_router(account.router)
 api_router.include_router(two_factor.router)
 api_router.include_router(passkeys.router)
