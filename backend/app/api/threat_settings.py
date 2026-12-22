@@ -34,6 +34,8 @@ class ThreatSettingsOut(BaseModel):
     # (down) and one that touched only guest or IoT devices (up).
     important_drop: int
     low_raise: int
+    # Whether incidents that only knocked at the door are background.
+    quiet_knocking: bool
     # What each is until it is changed, and the lowest the AI's bar can be.
     default_threat_from: int
     default_clear_from: int
@@ -65,6 +67,7 @@ class ThreatSettingsIn(BaseModel):
         default=settings.DEFAULT_IMPORTANT_DROP, ge=0, le=settings.MAX_SHIFT
     )
     low_raise: int = Field(default=settings.DEFAULT_LOW_RAISE, ge=0, le=settings.MAX_SHIFT)
+    quiet_knocking: bool = True
 
     @field_validator("notes")
     @classmethod
@@ -101,6 +104,7 @@ def _tuning(body: ThreatSettingsIn) -> Tuning:
         notes=body.notes,
         important_drop=body.important_drop,
         low_raise=body.low_raise,
+        quiet_knocking=body.quiet_knocking,
     )
 
 
@@ -117,6 +121,7 @@ def _shown(db: Db) -> ThreatSettingsOut:
         notes=tuning.notes,
         important_drop=tuning.important_drop,
         low_raise=tuning.low_raise,
+        quiet_knocking=tuning.quiet_knocking,
         default_threat_from=settings.DEFAULT_THREAT_FROM,
         default_clear_from=settings.DEFAULT_CLEAR_FROM,
         default_important_drop=settings.DEFAULT_IMPORTANT_DROP,
@@ -154,6 +159,7 @@ def _facts(was: Tuning, now: Tuning) -> dict[str, str | int | bool]:
         "exposure",
         "important_drop",
         "low_raise",
+        "quiet_knocking",
     ):
         before, after = getattr(was, name), getattr(now, name)
         if before != after:

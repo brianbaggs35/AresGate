@@ -242,10 +242,11 @@ class IncidentOut(BaseModel):
     cleared_by_ai: ClearedByAiOut | None = None
     # What is learned of the address behind it (app/probes/learning.py). ``nature`` says it in a
     # word for a list: ``scanner`` (only a known scanner doing what it always does, which is set
-    # aside), ``turned`` (the address scanned before and has gone on to more) or ``attack`` (it is
+    # aside), ``knocking`` (it only tried the door, which is set aside too), ``turned`` (the
+    # address scanned before and has gone on to more) or ``attack`` (it is
     # more than scanning: a flaw tried, a sign it worked, a chain, a threat the owner or an AI
     # called). None for the rest. ``probe`` has what the address was seen doing, if it scanned.
-    nature: Literal["scanner", "attack", "turned"] | None = None
+    nature: Literal["scanner", "attack", "turned", "knocking"] | None = None
     probe: ProbeOut | None = None
 
 
@@ -855,11 +856,15 @@ def _call(incident: Incident) -> CallOut | None:
 
 def _nature(
     incident: Incident, source: ProbeSource | None, tuning: Tuning
-) -> Literal["scanner", "attack", "turned"] | None:
-    """What an incident is to a glance: an address that scanned before and has gone on to more, an
-    incident that is more than scanning, or a known scanner's scanning."""
+) -> Literal["scanner", "attack", "turned", "knocking"] | None:
+    """What an incident is to a glance: an address that scanned before and has gone on to more,
+    one that only tried the door, an incident that is more than scanning, or a known scanner's
+    scanning."""
     if source is not None and source.status == learning.TURNED:
         return "turned"
+    if attention.at_door(incident, tuning):
+        # A learned scanner says more of it than that it knocked.
+        return "scanner" if incident.scanner else "knocking"
     if incident.verdict == "threat" or attention.escalated(incident, tuning):
         return "attack"
     return "scanner" if incident.scanner else None

@@ -43,6 +43,8 @@ class Tuning:
     important_drop: int = DEFAULT_IMPORTANT_DROP
     low_raise: int = DEFAULT_LOW_RAISE
     confirming: bool = False
+    # Whether incidents that only knocked at the door are background (app/incidents/door.py).
+    quiet_knocking: bool = True
 
     def confirming_when(self, confirming: bool) -> Tuning:
         """These settings, with the AI's agreement needed for a threat or not."""
@@ -83,6 +85,7 @@ def _stored(db: Session) -> Tuning:
         row.notes,
         row.important_drop,
         row.low_raise,
+        quiet_knocking=row.quiet_knocking,
     )
 
 
@@ -110,6 +113,7 @@ def save(db: Session, tuning: Tuning) -> bool:
     row.notes = tuning.notes
     row.important_drop = tuning.important_drop
     row.low_raise = tuning.low_raise
+    row.quiet_knocking = tuning.quiet_knocking
     db.flush()
     return True
 

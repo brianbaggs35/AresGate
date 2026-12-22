@@ -21,4 +21,10 @@ describe('ProbeChip', () => {
 
     expect(wrapper.find('[data-test="nature-chip-turned"]').text()).toBe('Scanned, then attacked')
   })
+
+  it('says when an incident only knocked', async () => {
+    const { wrapper } = await mountWithPlugins(ProbeChip, { props: { nature: 'knocking' } })
+
+    expect(wrapper.find('[data-test="nature-chip-knocking"]').text()).toBe('Knocking only')
+  })
 })

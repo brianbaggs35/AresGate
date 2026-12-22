@@ -16,6 +16,7 @@ const DRAFT: ThreatDraft = {
   notes: 'A web server',
   important_drop: 15,
   low_raise: 5,
+  quiet_knocking: true,
 }
 
 describe('threat settings', () => {

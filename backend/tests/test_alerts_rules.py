@@ -452,8 +452,16 @@ class TestThePreview:
 
         assert (result.would_send, result.left_out["threat"]) == (0, 1)
 
+    def test_it_leaves_out_what_only_knocked_at_the_door(self, session: Session) -> None:
+        incident(session, subject="a", confidence=90, knocking=True, block="203.0.113.0/24")
+        session.expunge_all()
+
+        result = alert_rules.preview(session, rules(mode="threats"), NOW)
+
+        assert (result.would_send, result.left_out["threat"]) == (0, 1)
+
     def test_it_reads_incidents_it_has_not_already_got_in_one_go(self, session: Session) -> None:
-        incident(session, subject="a", confidence=90, stages=[])
+        incident(session, subject="a", confidence=90, stages=[], block="203.0.113.0/24")
         # Nothing left over from adding it, so that only what the preview asks for is loaded: a
         # column it reads and didn't ask for raises.
         session.expunge_all()

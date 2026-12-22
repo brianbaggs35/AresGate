@@ -16,6 +16,7 @@ import ThreatEffect from '@/components/ThreatEffect.vue'
 import ThreatImportanceCard from '@/components/ThreatImportanceCard.vue'
 import ThreatLevelCard from '@/components/ThreatLevelCard.vue'
 import ThreatNetworkCard from '@/components/ThreatNetworkCard.vue'
+import ThreatNoiseCard from '@/components/ThreatNoiseCard.vue'
 import { useSessionStore } from '@/stores/session'
 import { draftOf, sameDraft } from '@/threats'
 
@@ -144,6 +145,7 @@ onBeforeUnmount(() => {
     data-test="threat-settings-loading"
   />
   <template v-else>
+    <ThreatNoiseCard v-model="draft.quiet_knocking" />
     <ThreatLevelCard v-model="draft.threat_from" :default-value="kept.default_threat_from" />
     <ThreatAiCard
       v-model:may-clear="draft.ai_may_clear"

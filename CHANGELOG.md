@@ -9,6 +9,11 @@ Every release's notes are here, newest first. The format follows
 ### Changed
 
 - The version is 0.2.6.
+- **The internet knocking at the door is background.** An address on the internet whose every report
+  is a port scan, a reputation list hit, something that was blocked or a ban no longer shows as a
+  threat or sends an alert, however many programs saw it. It is listed as **Knocking only**, and
+  comes back the moment something gets through or there is a sign that it worked. Incidents already
+  filed are judged the same way. Turn it off under **Settings > Threat detection > Internet noise**.
 
 ### Fixed
 

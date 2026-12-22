@@ -117,21 +117,45 @@ What decides the lane, in this order:
    goes: a camera that calls its own cloud can be called normal for that network and nothing else
    it does. It matches only what the device sends there, so what the service sends back, and
    everything else the device does, still counts.
-2. **How far the attack got.** Each alert is placed on a short path, the way Microsoft Sentinel's
+2. **Whether it only knocked** (below). An address on the internet that only scanned, was blocked
+   or was banned is background, however many programs saw it.
+3. **How far the attack got.** Each alert is placed on a short path, the way Microsoft Sentinel's
    Fusion and Splunk's risk-based alerting look for several weak signs that add up: *looking
    around* (scans and probes), *trying to get in* (an exploit, an injection, a known
    vulnerability) and *a sign it worked* (malware, a command server, a web shell, a login that
    succeeded after many failures). Guessing passwords is none of them: botnets do it all day to
    everything. **An incident that went past looking around is a threat, and is never set aside**,
-   whatever an AI thinks of it.
-3. **How sure the rules are.** Every incident has a confidence from AresGate's rules. At or above
+   whatever an AI thinks of it (unless every attempt in it was stopped, as in step 2).
+4. **How sure the rules are.** Every incident has a confidence from AresGate's rules. At or above
    *How sure before it is a threat* (65 until you change it) it is a threat. Below the floor of
    *Noise filters* (35) it is background. In between it is a suspect.
-4. **What the AI makes of its kind** (below). An AI that is sure an incident is harmless can move
+5. **What the AI makes of its kind** (below). An AI that is sure an incident is harmless can move
    it to the background; one that is sure it is an attack makes it a threat.
 
 Every incident's page has a **Where it stands** card that says its lane and each fact that put it
 there, one to a line, so you can check it and disagree.
+
+### Knocking at the door
+
+Most of what an internet-facing network reports is addresses trying the handle: port sweeps,
+reputation lists, things the firewall or intrusion prevention stopped, and bans. Three programs
+reporting one of those makes the rules very sure of it, which says that it happened and not that it
+matters. So an incident is background when **every** signal in it is one of these, from an address on
+the internet:
+
+- a scan or a probe of the ports, or a hit on a reputation list,
+- something that was blocked, or a ban.
+
+It sends no alert, no AI is spent on it, and it is still listed, counted and searchable, with a
+**Knocking only** badge. It does not stay there when something says more: a signal that was let
+through and is not a scan (an exploit, a password guess), a sign that it worked, anything that
+started on your own network, an attack across two devices, a critical severity, your verdict that it
+is a threat, or an AI that is sure it is a compromise. An address that has attacked before
+([Scanned, then attacked](#scanners-aresgate-has-learned)), or that you said to **keep loud**, never
+counts as only knocking.
+
+The switch is **Settings > Threat detection > Internet noise**, on until you turn it off. Turning it
+off puts those incidents back where the rules alone would.
 
 ### What comes first on the Threats page
 
@@ -501,8 +525,8 @@ it is an attack. Such an incident counts as one AresGate is unsure of, so it goe
 background and no AI is spent on it. The moment the same address does more, its new incidents are
 not known scanner's, and it turns.
 
-Incidents say which they are with a badge: **Scanner** (radar), **Attack** and **Scanned, then
-attacked**. In Incidents, `scanner:yes` finds the ones that are a known scanner's scanning
+Incidents say which they are with a badge: **Scanner** (radar), **Attack**, **Scanned, then
+attacked** and **Knocking only** ([above](#knocking-at-the-door)). In Incidents, `scanner:yes` finds the ones that are a known scanner's scanning
 (`scanner:no` the rest). On an incident's page, **This address as a scanner** says where the address
 stands and why, and lets you say it **is a scanner** or to **keep its alerts loud**; either is your
 word and comes before what was learned, and **Take my word back** returns it to what was learned.
@@ -512,7 +536,8 @@ Your word that it is a scanner never sets aside what it does beyond scanning.
 
 The Threats page is meant to hold only what could be a real attack. If it holds more than that for
 you, these are the levers, from the one that changes the most to the one that changes the least.
-None of them throws anything away: the logs and the incidents are always there.
+None of them throws anything away: the logs and the incidents are always there. Addresses that only
+knock are [already set aside](#knocking-at-the-door) unless you turned that off.
 
 1. **Raise how sure it has to be** (Settings > Threat detection). Each step up sends the weakest
    threats to *suspects*. The page shows what saving would move before you save.

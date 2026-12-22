@@ -152,6 +152,7 @@ describe('ThreatSettingsView', () => {
         notes: '',
         important_drop: 10,
         low_raise: 0,
+        quiet_knocking: true,
       },
       'a-security-token',
     )
@@ -226,10 +227,11 @@ describe('ThreatSettingsView', () => {
   it('takes a change to any of the settings', async () => {
     const { wrapper, ask, wait } = await open()
 
-    wrapper.findAllComponents(VSwitch)[0]?.vm.$emit('update:modelValue', false)
+    wrapper.findAllComponents(VSwitch)[1]?.vm.$emit('update:modelValue', false)
     await settle()
     await wait()
-    wrapper.findAllComponents(VSwitch)[1]?.vm.$emit('update:modelValue', false)
+    wrapper.findAllComponents(VSwitch)[0]?.vm.$emit('update:modelValue', false)
+    wrapper.findAllComponents(VSwitch)[2]?.vm.$emit('update:modelValue', false)
     wrapper.findComponent(VRadioGroup).vm.$emit('update:modelValue', 'none')
     wrapper.findComponent(VTextarea).vm.$emit('update:modelValue', 'A web server')
     await settle()
@@ -239,6 +241,7 @@ describe('ThreatSettingsView', () => {
       expect.objectContaining({
         ai_may_clear: false,
         ai_confirms: false,
+        quiet_knocking: false,
         exposure: 'none',
         notes: 'A web server',
       }),

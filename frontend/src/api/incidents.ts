@@ -182,8 +182,8 @@ export interface Incident {
   /** Set where the AI, and not you, called it not suspicious or low priority: what it said and how
    * sure it was. The verdict is yours to take back, on the Verdicts page or here. */
   cleared_by_ai: ClearedByAi | null
-  /** Whether it is only a known scanner's scanning (which is set aside), an attack, or an attack
-   * by an address that scanned first. Null where it is none of them. */
+  /** Whether it is only a known scanner's scanning or only knocking at the door (both set aside),
+   * an attack, or an attack by an address that scanned first. Null where it is none of them. */
   nature: Nature | null
   /** What AresGate has learned of its address as a scanner, where it has seen it scan. */
   probe: Probe | null

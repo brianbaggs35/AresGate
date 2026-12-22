@@ -210,6 +210,10 @@ export class ThreatSettingsPage {
     })
   }
 
+  get knockingSwitch(): Locator {
+    return this.page.getByTestId('threat-knocking').getByRole('checkbox')
+  }
+
   get clearSwitch(): Locator {
     return this.page.getByTestId('threat-clear').getByRole('checkbox')
   }

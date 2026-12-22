@@ -464,8 +464,9 @@ def prune(db: Session, now: datetime) -> int:
 
 def refresh(db: Session, subjects: Collection[str] = ()) -> int:
     """Says which incidents are a known scanner's: the ones that are going on, and every incident
-    of the given addresses (whose status just changed). Returns how many changed. The caller
-    commits."""
+    of the given addresses (whose status just changed). An address that has attacked before, or
+    that the owner said to keep loud, is never one that only knocks (``app/incidents/door.py``).
+    Returns how many changed. The caller commits."""
     found = known_scanner()
     scope = Incident.status.in_(ACTIVE)
     if subjects:
@@ -473,9 +474,17 @@ def refresh(db: Session, subjects: Collection[str] = ()) -> int:
     db.flush()
     # Not a change an incident's own ``updated_at`` should show.
     changed = update(Incident).where(scope, Incident.scanner.is_distinct_from(found))
-    return (
+    marked = (
         db.connection()
         .execute(changed.values(scanner=found, updated_at=Incident.updated_at))
+        .rowcount
+    )
+    loud = select(ProbeSource.address).where(ProbeSource.status.in_((TURNED, LOUD)))
+    louder = update(Incident).where(scope, Incident.knocking.is_(True), Incident.subject.in_(loud))
+    return (
+        marked
+        + db.connection()
+        .execute(louder.values(knocking=False, updated_at=Incident.updated_at))
         .rowcount
     )
 

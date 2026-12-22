@@ -11,7 +11,7 @@ export type ProbeCall = 'scanner' | 'loud'
 
 /** What an incident is, as far as scanners go: only a known scanner's scanning, an attack, or
  * an attack by an address that scanned first. */
-export type Nature = 'scanner' | 'attack' | 'turned'
+export type Nature = 'scanner' | 'attack' | 'turned' | 'knocking'
 
 /** One address that scanned, what is known of it and why it stands as it does. */
 export interface Probe {
