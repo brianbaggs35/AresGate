@@ -256,6 +256,9 @@ class Fake:
     def __exit__(self, *_: object) -> None:
         self.calls.append(("quit", None))
 
+    def close(self) -> None:
+        self.calls.append(("close", None))
+
     def _do(self, name: str, detail: Any = None) -> None:
         self.calls.append((name, detail))
         if Fake.fail_on == name:
@@ -318,6 +321,16 @@ class TestSending:
         starttls = dict(connection.calls)["starttls"]
         assert starttls.verify_mode == ssl.CERT_REQUIRED
         assert starttls.check_hostname
+
+    def test_a_server_that_fails_to_upgrade_is_closed_and_told_nothing(
+        self, fake: type[Fake]
+    ) -> None:
+        fake.fail_on = "starttls"
+
+        assert not send().ok
+
+        [connection] = fake.made
+        assert [name for name, _ in connection.calls] == ["ehlo", "starttls", "close"]
 
     def test_ssl_is_encrypted_from_the_start_and_never_asks_to_upgrade(
         self, fake: type[Fake]
