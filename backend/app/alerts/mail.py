@@ -23,6 +23,8 @@ import ipaddress
 import re
 import smtplib
 import ssl
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from email.message import EmailMessage
@@ -289,6 +291,19 @@ def _problem(error: Exception) -> Sent:
     )
 
 
+@contextmanager
+def _closed_on_failure(connection: smtplib.SMTP) -> Generator[None]:
+    """Closes the connection where what is done with it fails.
+
+    Kept apart from ``_connect``: SonarQube follows no values through a function that has a ``try``
+    of its own, so it would not see the STARTTLS upgrade there (python:S5332)."""
+    try:
+        yield
+    except BaseException:
+        connection.close()
+        raise
+
+
 def _connect(server: Server) -> smtplib.SMTP:
     """A connection to the server: encrypted from the start, or upgraded with STARTTLS before the
     sign-in and the message go over it, as the owner chose."""
@@ -297,12 +312,9 @@ def _connect(server: Server) -> smtplib.SMTP:
         return smtplib.SMTP_SSL(server.host, server.port, timeout=TIMEOUT, context=context)
     connection = smtplib.SMTP(server.host, server.port, timeout=TIMEOUT)
     if server.security == "starttls":
-        try:
+        with _closed_on_failure(connection):
             connection.ehlo()
             connection.starttls(context=context)
-        except BaseException:
-            connection.close()
-            raise
     return connection
 
 
