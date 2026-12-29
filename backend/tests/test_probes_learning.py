@@ -121,9 +121,9 @@ class TestLearning:
     ) -> None:
         session.add_all(
             [
-                incident(seen=NOW - timedelta(days=2), ports=[22, 23]),
-                incident(seen=NOW - timedelta(days=1), ports=[23, 80, 443]),
-                incident(seen=NOW - timedelta(hours=1), ports=[8080], signal_count=10),
+                incident(seen=NOW - timedelta(days=3), ports=[22, 23]),
+                incident(seen=NOW - timedelta(days=2), ports=[23, 80, 443]),
+                incident(seen=NOW - timedelta(days=1), ports=[8080], signal_count=10),
             ]
         )
         session.commit()
@@ -136,8 +136,8 @@ class TestLearning:
         assert (row.status, row.scans, row.days, row.ports, row.signals) == ("scanner", 3, 3, 5, 18)
         assert (row.others, row.escalations, row.block) == (0, 0, BLOCK)
         assert "3 incidents on 3 different days" in row.reason
-        assert row.first_seen_at == NOW - timedelta(days=2)
-        assert row.last_seen_at == NOW - timedelta(hours=1)
+        assert row.first_seen_at == NOW - timedelta(days=3)
+        assert row.last_seen_at == NOW - timedelta(days=1)
 
     def test_watches_an_address_that_has_scanned_once(self, session: Session) -> None:
         session.add(incident())
