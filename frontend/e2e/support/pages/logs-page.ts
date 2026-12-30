@@ -21,6 +21,12 @@ export class LogsPage {
   readonly volume: Locator
   readonly bars: Locator
   readonly matched: Locator
+  /** The note that only the newest matches were counted, the button that counts them all, and
+   * what is said when either count could not be had. */
+  readonly partial: Locator
+  readonly countAll: Locator
+  readonly countError: Locator
+  readonly summaryError: Locator
   /** The switch that follows along as new events come, and the line that says when it last did. */
   readonly live: Locator
   readonly updated: Locator
@@ -79,6 +85,10 @@ export class LogsPage {
     this.volume = page.getByTestId('volume-card')
     this.bars = page.getByTestId('bar-slot')
     this.matched = page.getByTestId('matched')
+    this.partial = page.getByTestId('partial')
+    this.countAll = page.getByTestId('count-all')
+    this.countError = page.getByTestId('count-error')
+    this.summaryError = page.getByTestId('summary-error')
     this.live = page.getByTestId('live')
     this.updated = page.getByTestId('updated')
     this.newEvents = page.getByTestId('new-events')

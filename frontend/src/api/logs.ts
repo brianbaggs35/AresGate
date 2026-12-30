@@ -71,8 +71,10 @@ export interface LogVolume {
 }
 
 export interface LogSummary {
-  /** How many events match, which the counts by severity, program and kind are of. */
+  /** How many events the counts by severity, program and kind are of. */
   matched: number
+  /** Whether more matched than were counted, so the counts are of the newest ones only. */
+  partial: boolean
   /** Whether there were more than the chart reads: it is of the newest ones. */
   capped: boolean
   facets: LogFacets
@@ -102,6 +104,8 @@ export interface LogQuery {
   after?: string
   /** Whether to also say how the events found are spread. Once is enough. */
   summary?: boolean
+  /** Count every event that matches, not only the newest: it reads all that is kept. */
+  exact?: boolean
 }
 
 /** The events that match, the newest first. */
@@ -113,6 +117,7 @@ export function fetchLogs(query: LogQuery = {}): Promise<LogPage> {
   if (query.before) params.set('before', query.before)
   if (query.after) params.set('after', query.after)
   if (query.summary === false) params.set('summary', 'false')
+  if (query.exact) params.set('exact', 'true')
   const search = params.toString()
   return apiGet<LogPage>(search ? `/logs?${search}` : '/logs')
 }

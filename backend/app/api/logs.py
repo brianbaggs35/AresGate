@@ -5,13 +5,14 @@ one on the page, and one is read whole with the program's own record of it."""
 import csv
 import io
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from datetime import datetime
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 
 from app.api import asking
 from app.api.dashboard import SEVERITY_NAMES, SeverityName
@@ -30,6 +31,8 @@ MAX_PAGE = 200
 MAX_EXPORT = 50_000
 # How long an export may read, a search having five seconds: it is not waited for on a page.
 EXPORT_TIMEOUT_MS = 60_000
+# How long counting every match may take, which someone asked for: under the proxy's own limit.
+EXACT_TIMEOUT_MS = 55_000
 Cursor = Annotated[str, Query(pattern=queries.CURSOR_PATTERN)]
 
 
@@ -97,10 +100,13 @@ class VolumeOut(BaseModel):
 
 
 class SummaryOut(BaseModel):
-    """How the newest events that match are spread, whichever page of them is shown."""
+    """How the events that match are spread, whichever page of them is shown: of the newest
+    ``matched`` of them, or of every one when ``partial`` is false."""
 
     matched: int
-    # Whether there were more than it read, the oldest ones.
+    # Whether the counts are of only the newest events, because there were more.
+    partial: bool
+    # Whether the chart left out the oldest events.
     capped: bool
     facets: LogFacets
     volume: VolumeOut | None
@@ -141,21 +147,36 @@ def _log(row: queries.Row, also: dict[int, list[str]] | None = None) -> LogOut:
     )
 
 
+def _spans(times: list[datetime]) -> list[tuple[datetime, datetime]]:
+    """The stretches of time a twin of an event at any of these times can be in, those that
+    overlap joined into one."""
+    spans: list[tuple[datetime, datetime]] = []
+    for at in sorted(times):
+        first, last = at - twins.WINDOW, at + twins.WINDOW
+        if spans and first <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], last)
+        else:
+            spans.append((first, last))
+    return spans
+
+
 def _also(db: Db, rows: list[queries.Row]) -> dict[int, list[str]]:
     """For each event on the page that other programs reported too, which programs (their keys, in
     the order they reported it). The same alert reported by two programs is one alert, and each
     of the lines says so."""
     if not rows:
         return {}
-    first = min(row.event.occurred_at for row in rows) - twins.WINDOW
-    last = max(row.event.occurred_at for row in rows) + twins.WINDOW
+    # A twin is moments from its original, so only those moments are read: a search that found
+    # a few events over weeks doesn't read the weeks in between.
+    near = or_(
+        *(
+            and_(Event.occurred_at >= first, Event.occurred_at <= last)
+            for first, last in _spans([row.event.occurred_at for row in rows])
+        )
+    )
     found = db.execute(
         select(Event.twin_of, Event.source)
-        .where(
-            Event.twin_of.in_([row.event.id for row in rows]),
-            Event.occurred_at >= first,
-            Event.occurred_at <= last,
-        )
+        .where(Event.twin_of.in_([row.event.id for row in rows]), near)
         .order_by(Event.id)
     ).all()
     also: dict[int, list[str]] = {}
@@ -169,6 +190,7 @@ def _summary(found: queries.Summary) -> SummaryOut:
     volume = found.volume
     return SummaryOut(
         matched=found.matched,
+        partial=found.partial,
         capped=found.capped,
         facets=LogFacets(
             severity={name: found.severity.get(level, 0) for level, name in SEVERITY_NAMES.items()},
@@ -198,6 +220,13 @@ def _terms(asked: search.Search) -> list[TermOut]:
     ]
 
 
+def _spread(db: Db, where: Sequence[ColumnElement[bool]], *, exact: bool) -> queries.Summary:
+    """The summary, which is given a time of its own, since it reads more than a page does."""
+    timeout = EXACT_TIMEOUT_MS if exact else asking.SEARCH_TIMEOUT_MS
+    db.execute(select(func.set_config("statement_timeout", str(timeout), True)))
+    return queries.summary(db, where=where, exact=exact)
+
+
 def _ask(db: Db, text: str, zone: str | None) -> search.Search:
     return asking.ask(db, text, zone, search.parse)
 
@@ -224,6 +253,13 @@ def list_logs(
     summary: Annotated[
         bool, Query(description="Also say how the events found are spread. Once is enough.")
     ] = True,
+    exact: Annotated[
+        bool,
+        Query(
+            description="Count every event that matches, not only the newest 50,000. It reads "
+            "everything that is kept, so it is slow on a long history."
+        ),
+    ] = False,
 ) -> LogPage:
     """Events, the newest first."""
     if before is not None and after is not None:
@@ -240,8 +276,8 @@ def list_logs(
             before=queries.Cursor.parse(before) if before else None,
             after=queries.Cursor.parse(after) if after else None,
         )
-        spread = queries.summary(db, where=where) if summary else None
         also = _also(db, found.rows)
+        spread = _spread(db, where, exact=exact) if summary else None
     return LogPage(
         items=[_log(row, also) for row in found.rows],
         more=found.more,

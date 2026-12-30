@@ -13,8 +13,10 @@ import { volumeBars } from '@/logs'
  */
 const props = defineProps<{
   volume: LogVolume | null
-  /** How many events the search found, and whether the chart left out the oldest of them. */
+  /** How many events were counted, whether more matched than that, and whether the chart left
+   * out the oldest of them. */
   matched: number
+  partial?: boolean
   capped: boolean
   loading?: boolean
 }>()
@@ -24,7 +26,7 @@ const bars = computed(() =>
   props.volume ? volumeBars(props.volume) : { categories: [], series: [], ranges: [] },
 )
 const caption = computed(() => {
-  const count = formatCount(props.matched)
+  const count = `${formatCount(props.matched)}${props.partial ? '+' : ''}`
   const events = props.matched === 1 ? `${count} event` : `${count} events`
   const drawn = props.volume?.counts.flat().reduce((sum, count) => sum + count, 0) ?? 0
   const limit = props.capped ? ` The chart is of the newest ${formatCount(drawn)}.` : ''

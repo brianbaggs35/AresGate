@@ -81,6 +81,7 @@ export function logSummary(items: readonly LogEvent[]): LogSummary {
     : null
   return {
     matched: items.length,
+    partial: false,
     capped: false,
     facets: {
       severity,

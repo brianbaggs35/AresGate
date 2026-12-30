@@ -92,6 +92,43 @@ def test_it_says_how_many_events_there_are_and_how_old_the_oldest_is(
     assert source(client, "ntopng")["events"] == 0
 
 
+def test_it_can_say_how_old_the_oldest_is_without_counting(
+    client: TestClient, csrf_token: str, session: Session, settings: Settings
+) -> None:
+    now = utcnow()
+    oldest = now - timedelta(days=4)
+    record(
+        session,
+        settings,
+        [
+            new_event(occurred_at=oldest, identity=("a",)),
+            new_event(occurred_at=now, identity=("b",)),
+        ],
+        now,
+    )
+    session.commit()
+
+    answer = client.get(BASE, params={"counts": False}).json()
+    found = {item["source"]: item for item in answer["sources"]}
+
+    assert found["wazuh"]["events"] is None
+    assert found["wazuh"]["oldest_at"] == oldest.isoformat().replace("+00:00", "Z")
+    assert found["ntopng"]["events"] is None
+    assert found["ntopng"]["oldest_at"] is None
+
+
+def test_a_change_counts_what_its_own_integration_keeps(
+    client: TestClient, csrf_token: str, session: Session, settings: Settings
+) -> None:
+    now = utcnow()
+    record(session, settings, [new_event(occurred_at=now, identity=("a",))], now)
+    session.commit()
+
+    response = client.put(f"{BASE}/wazuh", json={"days": 90}, headers=headers(csrf_token))
+
+    assert response.json()["events"] == 1
+
+
 def test_how_long_events_are_kept_can_be_set_for_an_integration(
     client: TestClient, csrf_token: str, session: Session
 ) -> None:

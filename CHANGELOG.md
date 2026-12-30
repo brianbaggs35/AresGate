@@ -14,6 +14,10 @@ Every release's notes are here, newest first. The format follows
 
 ### Fixed
 
+- **Logs and Settings > Data open quickly on a long history.** The Logs page lists the events at
+  once and then counts the newest 50,000 matches for the severity, integration and kind buttons and
+  the chart, instead of counting everything on each visit. A count marked **+** has more behind it,
+  and **Count every match** reads it all. Settings > Data lists what is kept before it has counted it.
 - **`npm ci` works on Node 22 again.** Sass had moved to 2.x, which Vite does not accept; it is back
   on the newest 1.x.
 

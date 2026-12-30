@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Final, NamedTuple
 
 from sqlalchemy import (
+    CTE,
     ColumnElement,
     Interval,
     and_,
@@ -34,8 +35,9 @@ _MICROSECOND: Final = timedelta(microseconds=1)
 CURSOR_PATTERN: Final = r"^\d{1,17}\.\d{1,19}$"
 
 # How many events a summary reads: the newest this many that match. A busy firewall can log
-# millions in a month; the spread of the latest 50,000 is what a person looks at, and it takes a
-# few hundredths of a second whatever else there is.
+# millions in a month, and counting all of them reads all of them, which takes minutes on a long
+# history. The spread of the latest 50,000 is what a person looks at, and it takes a few
+# hundredths of a second whatever else there is. All of them are counted when that is asked for.
 SUMMARY_WINDOW: Final = 50_000
 # The widths of a bar of the volume chart that are tried, the narrowest first, and the most bars.
 BUCKET_SECONDS: Final = (60, 300, 900, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 7 * 86400)
@@ -156,12 +158,16 @@ class Volume:
 
 @dataclass(frozen=True)
 class Summary:
-    """How the events that match are spread, whichever page of them is on screen. The counts by
-    severity, integration and kind are of every event that matches, so that choosing one of them
-    narrows the search to exactly the number it showed. The volume over time is of the newest
-    ``SUMMARY_WINDOW`` of them, and ``capped`` says there were more than that."""
+    """How the events that match are spread, whichever page of them is on screen. ``matched`` and
+    the counts by severity, integration and kind are of the newest ``SUMMARY_WINDOW`` of them,
+    and ``partial`` says there were more than that; asked to count everything, they are of every
+    event that matches, so that choosing one of them narrows the search to exactly the number it
+    showed. The volume over time is always of the newest ``SUMMARY_WINDOW``, and ``capped`` says
+    it left older ones out."""
 
     matched: int
+    # Whether the counts are of only the newest events, because there were more.
+    partial: bool
     # Whether the volume left out the oldest events because there were more than it reads.
     capped: bool
     severity: dict[int, int] = field(default_factory=dict[int, int])
@@ -178,19 +184,32 @@ def bar_width(span: timedelta) -> int:
     return BUCKET_SECONDS[-1]
 
 
-def summary(db: Session, *, where: Sequence[ColumnElement[bool]]) -> Summary:
-    """The spread of the events that match: by severity, integration and kind (all of them) and
-    over time (the newest ``SUMMARY_WINDOW``)."""
-    # One pass over the matching events: the groups are few, so the three counts come from one
-    # grouping, and the same event is counted once whichever of them is chosen next.
-    spread = db.execute(
+def summary(db: Session, *, where: Sequence[ColumnElement[bool]], exact: bool = False) -> Summary:
+    """The spread of the events that match: by severity, integration and kind, and over time. Only
+    the newest ``SUMMARY_WINDOW`` are read, so it costs the same however long the history; with
+    ``exact`` the counts are of every match, which reads them all."""
+    window = (
+        select(Event.occurred_at, Event.severity, Event.source, Event.kind)
+        .where(*where)
+        .order_by(desc(Event.occurred_at), desc(Event.id))
+        .limit(SUMMARY_WINDOW)
+        .cte("window")
+    )
+    # One pass over the events: the groups are few, so the three counts come from one grouping,
+    # and the same event is counted once whichever of them is chosen next.
+    counted = (
         select(Event.severity, Event.source, Event.kind, func.count())
         .where(*where)
         .group_by(Event.severity, Event.source, Event.kind)
-    ).all()
+        if exact
+        else select(window.c.severity, window.c.source, window.c.kind, func.count()).group_by(
+            window.c.severity, window.c.source, window.c.kind
+        )
+    )
+    spread = db.execute(counted).all()
     total = sum(count for _, _, _, count in spread)
     if not total:
-        return Summary(matched=0, capped=False)
+        return Summary(matched=0, partial=False, capped=False)
     severity: dict[int, int] = {}
     sources: dict[str, int] = {}
     kinds: dict[str, int] = {}
@@ -198,26 +217,35 @@ def summary(db: Session, *, where: Sequence[ColumnElement[bool]]) -> Summary:
         severity[level] = severity.get(level, 0) + count
         sources[source] = sources.get(source, 0) + count
         kinds[kind] = kinds.get(kind, 0) + count
+    if exact:
+        partial, capped = False, total > SUMMARY_WINDOW
+    else:
+        # A full window may have left some out: one more event, past its end, says whether.
+        partial = capped = total == SUMMARY_WINDOW and _more_than_window(db, where)
     return Summary(
         matched=total,
-        capped=total > SUMMARY_WINDOW,
+        partial=partial,
+        capped=capped,
         severity=severity,
         sources=sources,
         kinds=kinds,
-        volume=_volume(db, where),
+        volume=_volume(db, window),
     )
 
 
-def _volume(db: Session, where: Sequence[ColumnElement[bool]]) -> Volume:
-    """How many of the newest ``SUMMARY_WINDOW`` events that match there were in each stretch of
-    time, by severity."""
-    window = (
-        select(Event.occurred_at, Event.severity)
+def _more_than_window(db: Session, where: Sequence[ColumnElement[bool]]) -> bool:
+    past = (
+        select(Event.id)
         .where(*where)
         .order_by(desc(Event.occurred_at), desc(Event.id))
-        .limit(SUMMARY_WINDOW)
-        .cte("window")
+        .offset(SUMMARY_WINDOW)
+        .limit(1)
     )
+    return db.scalar(past) is not None
+
+
+def _volume(db: Session, window: CTE) -> Volume:
+    """How many of the events of the window there were in each stretch of time, by severity."""
     first, last = db.execute(
         select(func.min(window.c.occurred_at), func.max(window.c.occurred_at))
     ).one()

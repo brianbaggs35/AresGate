@@ -14,6 +14,7 @@ __all__ = [
     "Retention",
     "Stored",
     "load",
+    "oldest",
     "purge_expired",
     "set_days",
     "stored",
@@ -31,4 +32,5 @@ _EVENTS = Retained(
 load = _EVENTS.load
 set_days = _EVENTS.set_days
 stored = _EVENTS.stored
+oldest = _EVENTS.oldest
 purge_expired = _EVENTS.purge_expired

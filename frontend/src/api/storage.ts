@@ -17,8 +17,8 @@ export interface StorageSource {
   days: number | null
   /** How many days it is kept for, whichever of the two that comes from. */
   effective_days: number
-  /** How many events or readings are stored. */
-  count: number
+  /** How many events or readings are stored, or null when they were not counted. */
+  count: number | null
   /** When the oldest was made, or null when nothing is stored. */
   oldest_at: string | null
 }
@@ -30,19 +30,25 @@ export interface Storage {
 
 /** What the API answers with for one integration: the count is named for what it counts. */
 interface Answer extends Omit<StorageSource, 'count'> {
-  events?: number
-  samples?: number
+  events?: number | null
+  samples?: number | null
 }
 
 function source(kind: StorageKind, { events, samples, ...rest }: Answer): StorageSource {
-  return { ...rest, count: (kind === 'events' ? events : samples) as number }
+  return { ...rest, count: (kind === 'events' ? events : samples) ?? null }
 }
 
 const path = (kind: StorageKind, suffix = '') => `/${kind}/storage${suffix}`
 
-/** How much each integration has stored, and for how long it keeps it. */
-export async function fetchStorage(kind: StorageKind): Promise<Storage> {
-  const answer = await apiGet<{ default_days: number; sources: Answer[] }>(path(kind))
+/** How much each integration has stored, and for how long it keeps it. Counting takes a while
+ * when much is kept, so `counts: false` leaves it out and answers at once. */
+export async function fetchStorage(
+  kind: StorageKind,
+  { counts = true }: { counts?: boolean } = {},
+): Promise<Storage> {
+  const answer = await apiGet<{ default_days: number; sources: Answer[] }>(
+    path(kind, counts ? '' : '?counts=false'),
+  )
   return {
     default_days: answer.default_days,
     sources: answer.sources.map((item) => source(kind, item)),

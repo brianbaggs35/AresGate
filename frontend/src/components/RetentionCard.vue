@@ -45,6 +45,10 @@ const words = computed(() => KINDS[props.kind])
 const storage = ref<Storage | null>(null)
 const loadError = ref<string | null>(null)
 const loading = ref(false)
+/** Why what is stored could not be counted, while the list itself could be had. */
+const countError = ref<string | null>(null)
+/** Which load is the newest, so the answer to an older one is dropped. */
+let latest = 0
 
 const notice = ref<string | null>(null)
 const failure = ref<string | null>(null)
@@ -58,24 +62,38 @@ const warning = ref('')
 const choosing = ref(false)
 const confirming = ref(false)
 
+/** The first time, what is kept and since when is shown while how much there is is counted. */
 async function load() {
+  const mine = ++latest
   loading.value = true
   loadError.value = null
+  countError.value = null
   try {
-    storage.value = await session.call(() => fetchStorage(props.kind))
+    if (!storage.value) {
+      const quick = await session.call(() => fetchStorage(props.kind, { counts: false }))
+      if (mine !== latest) return
+      storage.value = quick
+    }
+    const counted = await session.call(() => fetchStorage(props.kind))
+    if (mine === latest) storage.value = counted
   } catch (error) {
-    loadError.value = errorMessage(error)
+    if (mine !== latest) return
+    if (storage.value?.sources.some(({ count }) => count === null)) {
+      countError.value = errorMessage(error)
+    } else {
+      loadError.value = errorMessage(error)
+    }
   } finally {
-    loading.value = false
+    if (mine === latest) loading.value = false
   }
 }
 
-/** Where the most is stored first. */
+/** Where the most is stored first, once it is counted. */
 const byCount = computed(() =>
-  [...(storage.value as Storage).sources].sort((a, b) => b.count - a.count),
+  [...(storage.value as Storage).sources].sort((a, b) => (b.count ?? 0) - (a.count ?? 0)),
 )
 const chartSeries = computed(() => [
-  { id: 'count', label: words.value.title, values: byCount.value.map(({ count }) => count) },
+  { id: 'count', label: words.value.title, values: byCount.value.map(({ count }) => count ?? 0) },
 ])
 
 const keptFor = (source: StorageSource) =>
@@ -83,8 +101,10 @@ const keptFor = (source: StorageSource) =>
 
 function holds(source: StorageSource): string {
   if (source.count === 0 || source.oldest_at === null) return `No ${words.value.noun} stored`
-  const count = `${formatCount(source.count)} ${source.count === 1 ? words.value.singular : words.value.noun}`
-  return `${count} · the oldest ${formatAgo(source.oldest_at)}`
+  const oldest = `the oldest ${formatAgo(source.oldest_at)}`
+  if (source.count === null) return countError.value ? oldest : `Counting… · ${oldest}`
+  const noun = source.count === 1 ? words.value.singular : words.value.noun
+  return `${formatCount(source.count)} ${noun} · ${oldest}`
 }
 
 /** Whether keeping this one's data for this many days removes some that is stored. */
@@ -129,6 +149,8 @@ async function apply(days: number | null) {
     const list = storage.value as Storage
     list.sources = list.sources.map((item) => (item.source === changed.source ? changed : item))
     notice.value = `${source.name} keeps its ${words.value.noun} for ${formatDays(changed.effective_days)}${days === null ? ' (the default)' : ''}.`
+    // An answer still on its way was asked before this change, and would undo it on screen.
+    if (loading.value) void load()
   } catch (error) {
     failure.value = errorMessage(error)
   } finally {
@@ -176,8 +198,17 @@ onMounted(load)
     />
     <v-skeleton-loader v-else-if="!storage" type="list-item-two-line, list-item-two-line" />
     <template v-else>
+      <v-alert
+        v-if="countError"
+        type="warning"
+        variant="tonal"
+        class="mb-4"
+        data-test="retention-count-error"
+      >
+        {{ countError }} What is stored could not be counted; Refresh tries again.
+      </v-alert>
       <BarChart
-        v-if="byCount.some(({ count }) => count > 0)"
+        v-if="byCount.some(({ count }) => (count ?? 0) > 0)"
         title="Stored by integration"
         :caption="`How many ${words.noun} each one has stored now.`"
         category-label="Integration"

@@ -3,7 +3,7 @@ The events themselves are read by the pages that show them."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -29,7 +29,8 @@ class SourceOut(BaseModel):
     days: int | None
     # How many days its events are kept for, whichever of the two that comes from.
     effective_days: int
-    events: int
+    # How many are kept, or None when they were not counted.
+    events: int | None
     oldest_at: AwareDatetime | None
 
 
@@ -46,33 +47,48 @@ class RetentionIn(BaseModel):
 
 
 def _source(
-    key: str, loaded: retention.Retention, stored: dict[str, retention.Stored]
+    key: str,
+    loaded: retention.Retention,
+    stored: dict[str, retention.Stored],
+    *,
+    counted: bool = True,
 ) -> SourceOut:
     found = stored.get(key)
+    none_of_them = 0 if counted else None
     return SourceOut(
         source=key,
         name=registry.INTEGRATIONS[key].name,
         days=loaded.own.get(key),
         effective_days=loaded.days(key),
-        events=found.rows if found else 0,
+        events=found.rows if found else none_of_them,
         oldest_at=found.oldest if found else None,
     )
 
 
-def _storage(db: Session, settings: Settings) -> StorageOut:
+def _storage(db: Session, settings: Settings, *, counted: bool) -> StorageOut:
     loaded = retention.load(db, settings)
-    stored = retention.stored(db)
+    stored = retention.stored(db) if counted else retention.oldest(db, registry.INTEGRATIONS)
     return StorageOut(
         default_days=loaded.default,
-        sources=[_source(key, loaded, stored) for key in registry.INTEGRATIONS],
+        sources=[_source(key, loaded, stored, counted=counted) for key in registry.INTEGRATIONS],
     )
 
 
 @router.get("/storage")
-def get_storage(db: Db, settings: SettingsDep) -> StorageOut:
+def get_storage(
+    db: Db,
+    settings: SettingsDep,
+    counts: Annotated[
+        bool,
+        Query(
+            description="Count what is stored. Counting reads all of it, which is slow on a "
+            "long history; without it, only when the oldest is from is given."
+        ),
+    ] = True,
+) -> StorageOut:
     """Each integration's events: how many are kept, how old the oldest is and for how long they
     are kept."""
-    return _storage(db, settings)
+    return _storage(db, settings, counted=counts)
 
 
 @router.put("/storage/{key}")
@@ -99,4 +115,4 @@ def set_retention(
     )
     db.commit()
     loaded = retention.load(db, settings)
-    return _source(key, loaded, retention.stored(db))
+    return _source(key, loaded, retention.stored(db, key))
