@@ -8,6 +8,11 @@ Every release's notes are here, newest first. The format follows
 
 ### Changed
 
+- **The Devices page opens on your own network.** It has three tabs: **Your network**, **Internet**
+  and **Everything**, so the thousands of strangers that knock at the firewall no longer bury your
+  own devices. On your network you can narrow to your own devices or other local addresses, and on
+  the Internet to those your devices contacted or that contacted you. Broadcast, multicast and
+  loopback addresses are no longer listed as devices.
 - The version is 0.2.7.
 - Python and npm packages, Node.js (now 26, the long-term support release), and the tools CI runs
   (Trivy, hadolint, ShellCheck, zizmor) are at their newest releases. TypeScript stays on 6.0.3.
@@ -18,6 +23,8 @@ Every release's notes are here, newest first. The format follows
   once and then counts the newest 50,000 matches for the severity, integration and kind buttons and
   the chart, instead of counting everything on each visit. A count marked **+** has more behind it,
   and **Count every match** reads it all. Settings > Data lists what is kept before it has counted it.
+- **Your own devices no longer drop off the Devices page on a heavily scanned network.** Internet
+  and local addresses each have their own limit now.
 - **`npm ci` works on Node 22 again.** Sass had moved to 2.x, which Vite does not accept; it is back
   on the newest 1.x.
 

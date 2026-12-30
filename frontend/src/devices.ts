@@ -4,7 +4,6 @@ import type { IconProps } from 'vuetify'
 
 import {
   DEVICE_DIRECTIONS,
-  DEVICE_SCOPES,
   DEVICE_SORTS,
   type Device,
   type DeviceDirection,
@@ -54,10 +53,42 @@ export const DIRECTION: Readonly<Record<DeviceDirection, { label: string; descri
     outgoing: { label: 'Connected out', description: 'It connected to something.' },
   }
 
+/** The same two, said from your side, for addresses on the Internet. */
+export const INTERNET_DIRECTION: Readonly<Record<DeviceDirection, string>> = {
+  incoming: 'Your devices contacted it',
+  outgoing: 'It contacted you',
+}
+
+/** What the list shows: your own network, which it opens with, or one kind of device on it, the
+ * Internet, or everything. */
+export const DEVICE_AREAS = ['network', 'yours', 'local', 'outside', 'all'] as const
+export type DeviceArea = (typeof DEVICE_AREAS)[number]
+export const DEFAULT_AREA: DeviceArea = 'network'
+
+/** The three tabs of the list. */
+export const DEVICE_TABS = ['network', 'outside', 'all'] as const
+export type DeviceTab = (typeof DEVICE_TABS)[number]
+
+export const TAB: Readonly<Record<DeviceTab, { label: string; note: string }>> = {
+  network: {
+    label: 'Your network',
+    note: 'Devices at home: the ones on your Assets page, and other local addresses.',
+  },
+  outside: {
+    label: 'Internet',
+    note: 'Public addresses: servers your devices contacted, and strangers that contacted you, many of them scanners.',
+  },
+  all: { label: 'Everything', note: 'Every address seen in a connection, at home and outside.' },
+}
+
+/** The tab an area is under. */
+export const tabOf = (area: DeviceArea): DeviceTab =>
+  area === 'outside' || area === 'all' ? area : 'network'
+
 /** What the list is narrowed to and how it is ordered. It lives in the address of the page. */
 export interface Filters {
   q: string
-  scope: DeviceScope | null
+  scope: DeviceArea
   direction: DeviceDirection | null
   flagged: boolean
   sort: DeviceSort
@@ -65,7 +96,7 @@ export interface Filters {
 
 export const NO_FILTERS: Readonly<Filters> = {
   q: '',
-  scope: null,
+  scope: DEFAULT_AREA,
   direction: null,
   flagged: false,
   sort: DEFAULT_SORT,
@@ -79,18 +110,18 @@ export function filtersOf(query: LocationQuery): Filters {
   }
   return {
     q: one('q'),
-    scope: DEVICE_SCOPES.find((each) => each === one('scope')) ?? null,
+    scope: DEVICE_AREAS.find((each) => each === one('scope')) ?? DEFAULT_AREA,
     direction: DEVICE_DIRECTIONS.find((each) => each === one('direction')) ?? null,
     flagged: one('flagged') === '1',
     sort: DEVICE_SORTS.find((each) => each === one('sort')) ?? DEFAULT_SORT,
   }
 }
 
-/** The address of the page for these filters: only what differs from showing everything. */
+/** The address of the page for these filters: only what differs from how it opens. */
 export function routeQuery(filters: Filters): Record<string, string> {
   const query: Record<string, string> = {}
   if (filters.q.trim()) query.q = filters.q.trim()
-  if (filters.scope) query.scope = filters.scope
+  if (filters.scope !== DEFAULT_AREA) query.scope = filters.scope
   if (filters.direction) query.direction = filters.direction
   if (filters.flagged) query.flagged = '1'
   if (filters.sort !== DEFAULT_SORT) query.sort = filters.sort
@@ -102,7 +133,7 @@ export function queryOf(filters: Filters, limit: number, offset = 0): DeviceQuer
   const q = filters.q.trim()
   return {
     ...(q ? { q } : {}),
-    ...(filters.scope ? { scope: filters.scope } : {}),
+    ...(filters.scope === 'all' ? {} : { scope: filters.scope }),
     ...(filters.direction ? { direction: filters.direction } : {}),
     flagged: filters.flagged,
     sort: filters.sort,
@@ -111,10 +142,13 @@ export function queryOf(filters: Filters, limit: number, offset = 0): DeviceQuer
   }
 }
 
-/** How many choices narrow the list, besides its scope (which has a control of its own). */
+/** How many choices narrow the list, besides its tab. */
 export function activeFilters(filters: Filters): number {
   return (
-    Number(filters.q.trim() !== '') + Number(filters.direction !== null) + Number(filters.flagged)
+    Number(filters.q.trim() !== '') +
+    Number(filters.scope === 'yours' || filters.scope === 'local') +
+    Number(filters.direction !== null) +
+    Number(filters.flagged)
   )
 }
 

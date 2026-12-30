@@ -74,6 +74,12 @@ watch(address, () => {
 })
 
 /** What the page says under the address: what it is called, and whose it is. */
+/** The list this device was on: the Internet has a tab of its own. */
+const list = computed(() => ({
+  name: 'devices',
+  query: data.value?.device.scope === 'outside' ? { scope: 'outside' } : {},
+}))
+
 const description = computed(() => {
   const { device } = data.value as DeviceDetail
   return [nameOf(device), SCOPE[device.scope].label].filter(Boolean).join(' · ')
@@ -103,7 +109,7 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
       <PageHeader
         :title="data.device.address"
         :description="description"
-        :back="{ to: { name: 'devices' }, label: 'Devices' }"
+        :back="{ to: list, label: 'Devices' }"
       >
         <template #badge>
           <v-chip variant="tonal" size="small" data-test="device-scope">

@@ -16,7 +16,7 @@ from app.api import alerts, assets, devices, incidents
 from app.api.deps import Db, KeptInventory, KeptWeek, SignedIn, record_audit, signed_in
 from app.assets.search import Sort as AssetSort
 from app.audit import Action, Outcome
-from app.devices.seen import Direction, Scope
+from app.devices.seen import Direction, ScopeFilter
 from app.devices.seen import Sort as DeviceSort
 from app.exporting import Format, Row
 from app.incidents import rules
@@ -206,7 +206,7 @@ def export_devices(
     by: By,
     format: Annotated[Format, Query()] = "csv",
     q: Annotated[str, Query(max_length=devices.MAX_SEARCH)] = "",
-    scope: Annotated[Scope | None, Query()] = None,
+    scope: Annotated[ScopeFilter | None, Query()] = None,
     direction: Annotated[Direction | None, Query()] = None,
     flagged: Annotated[bool, Query()] = False,
     sort: Annotated[DeviceSort, Query()] = "recent",

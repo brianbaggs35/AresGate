@@ -4,6 +4,7 @@ import {
   DEFAULT_SORT,
   NO_FILTERS,
   SCOPE,
+  TAB,
   activeFilters,
   connectionsOf,
   filtersOf,
@@ -11,6 +12,7 @@ import {
   nameOf,
   queryOf,
   routeQuery,
+  tabOf,
 } from '@/devices'
 import { device, deviceAsset } from '@/test/devices'
 
@@ -37,13 +39,18 @@ describe('what the address of the page says', () => {
     })
   })
 
+  it('opens on your own network', () => {
+    expect(filtersOf({}).scope).toBe('network')
+    expect(filtersOf({ scope: 'all' }).scope).toBe('all')
+  })
+
   it('ignores what is not one of the choices', () => {
     expect(
       filtersOf({ scope: 'moon', direction: 'sideways', sort: 'size', flagged: 'yes', q: ['a'] }),
     ).toEqual(NO_FILTERS)
   })
 
-  it('is written back as only what differs from showing everything', () => {
+  it('is written back as only what differs from how the page opens', () => {
     expect(routeQuery(NO_FILTERS)).toEqual({})
     expect(
       routeQuery({
@@ -64,8 +71,14 @@ describe('what the address of the page says', () => {
 })
 
 describe('what to ask for', () => {
+  it('asks for your own network unless told otherwise, and for everything with no scope', () => {
+    expect(queryOf({ ...NO_FILTERS, scope: 'all' }, 30)).not.toHaveProperty('scope')
+    expect(queryOf({ ...NO_FILTERS, scope: 'outside' }, 30).scope).toBe('outside')
+  })
+
   it('leaves out what is not narrowed', () => {
     expect(queryOf(NO_FILTERS, 30)).toEqual({
+      scope: 'network',
       flagged: false,
       sort: DEFAULT_SORT,
       limit: 30,
@@ -92,9 +105,25 @@ describe('what to ask for', () => {
   })
 })
 
+describe('the tabs', () => {
+  it('each has a name and says what is under it', () => {
+    for (const tab of Object.values(TAB)) {
+      expect(tab.label).not.toBe('')
+      expect(tab.note).not.toBe('')
+    }
+  })
+
+  it('holds the kinds of device on your network under Your network', () => {
+    expect(
+      ['network', 'yours', 'local', 'outside', 'all'].map((area) => tabOf(area as never)),
+    ).toEqual(['network', 'network', 'network', 'outside', 'all'])
+  })
+})
+
 describe('how many choices narrow the list', () => {
-  it('counts each choice but the scope and the order', () => {
-    expect(activeFilters({ ...NO_FILTERS, scope: 'yours', sort: 'address' })).toBe(0)
+  it('counts each choice but the tab and the order', () => {
+    expect(activeFilters({ ...NO_FILTERS, scope: 'outside', sort: 'address' })).toBe(0)
+    expect(activeFilters({ ...NO_FILTERS, scope: 'yours' })).toBe(1)
     expect(activeFilters({ ...NO_FILTERS, q: ' ', direction: 'incoming', flagged: true })).toBe(2)
     expect(activeFilters({ ...NO_FILTERS, q: 'x' })).toBe(1)
   })

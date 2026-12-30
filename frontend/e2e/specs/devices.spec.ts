@@ -71,13 +71,24 @@ test.describe('devices', () => {
       ])
     })
 
-    test('lists every address in a connection, with how many each way', async ({ devices }) => {
+    test('opens on your own network, with the Internet on a tab of its own', async ({
+      devices,
+    }) => {
       await devices.goto()
+
+      await expect(devices.cards).toHaveCount(2)
+      await expect(devices.addresses).toContainText([CAMERA_IP, LAPTOP_IP])
+      await expect(devices.count('network')).toHaveText('2')
+      await expect(devices.count('outside')).toHaveText('2')
+      await expect(devices.description).toContainText('2 devices on your network')
+      await expect(devices.tabNote).toContainText('Devices at home')
+    })
+
+    test('lists every address in a connection, with how many each way', async ({ devices }) => {
+      await devices.goto('?scope=all')
 
       await expect(devices.cards).toHaveCount(4)
       await expect(devices.count('all')).toHaveText('4')
-      await expect(devices.count('yours')).toHaveText('2')
-      await expect(devices.count('outside')).toHaveText('2')
       const laptop = devices.card(LAPTOP_IP)
       await expect(laptop.getByTestId('device-outgoing')).toContainText('3 out')
       await expect(laptop.getByTestId('device-asset')).toHaveText('laptop')
@@ -98,6 +109,39 @@ test.describe('devices', () => {
       await expect(page).toHaveURL(/scope=outside/)
       await expect(devices.cards).toHaveCount(2)
       await expect(devices.addresses).toContainText([SCANNER, SERVER])
+      await expect(devices.tabNote).toContainText('Public addresses')
+      await expect(devices.kind).toBeHidden()
+
+      await devices.direction.click()
+      await page.getByRole('option', { name: 'It contacted you' }).click()
+
+      await expect(devices.addresses).toHaveText([SCANNER])
+    })
+
+    test('narrows your network to the devices of one kind', async ({ devices, page }) => {
+      await devices.goto()
+
+      await devices.kind.click()
+      await page.getByRole('option', { name: 'Other local (0)' }).click()
+
+      await expect(page).toHaveURL(/scope=local/)
+      await expect(devices.emptyTitle).toHaveText('Nothing matches')
+
+      await devices.clear.click()
+
+      await expect(devices.cards).toHaveCount(2)
+    })
+
+    test('leads to the Internet when a search finds nothing at home', async ({ devices, page }) => {
+      await devices.goto()
+
+      await devices.find(SCANNER)
+
+      await expect(devices.emptyTitle).toHaveText('Nothing matches')
+      await devices.other.click()
+
+      await expect(page).toHaveURL(/scope=outside/)
+      await expect(devices.addresses).toHaveText([SCANNER])
     })
 
     test('finds a device by the name of the asset it is', async ({ devices }) => {
@@ -111,7 +155,7 @@ test.describe('devices', () => {
 
       await devices.clear.click()
 
-      await expect(devices.cards).toHaveCount(4)
+      await expect(devices.cards).toHaveCount(2)
     })
 
     test('opens the page of a device, with what it connected to and over which port', async ({
@@ -149,8 +193,9 @@ test.describe('devices', () => {
 
       await device.back.click()
 
-      await expect(page).toHaveURL('/devices')
-      await expect(devices.cards).toHaveCount(4)
+      // Back to the tab the server is on.
+      await expect(page).toHaveURL('/devices?scope=outside')
+      await expect(devices.cards).toHaveCount(2)
     })
 
     test('says that nothing is known of an address that was in no connection', async ({
@@ -173,7 +218,7 @@ test.describe('devices', () => {
       device,
       page,
     }) => {
-      await devices.goto()
+      await devices.goto('?scope=outside')
 
       await devices.flagged.click()
 

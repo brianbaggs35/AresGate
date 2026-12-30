@@ -112,7 +112,7 @@ for (const theme of ['light', 'dark'] as const) {
         { src_address: '8.8.8.8', dst_address: '192.168.1.20', dst_port: 22, protocol: 'tcp' },
       ])
       await harness.createIncidents([{ address: '8.8.8.8', severity: 'critical' }])
-      await devices.goto()
+      await devices.goto('?scope=all')
       await expect(devices.cards).toHaveCount(3)
       await shell.chooseTheme(theme)
       await shell.expectTheme(theme)

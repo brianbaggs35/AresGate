@@ -5,6 +5,9 @@ import type { Locator, Page } from '@playwright/test'
 export class DevicesPage {
   readonly heading: Locator
   readonly description: Locator
+  readonly tabNote: Locator
+  readonly kind: Locator
+  readonly other: Locator
   readonly search: Locator
   readonly views: Locator
   readonly direction: Locator
@@ -21,6 +24,9 @@ export class DevicesPage {
   constructor(private readonly page: Page) {
     this.heading = page.getByRole('heading', { level: 1 })
     this.description = page.getByTestId('page-description')
+    this.tabNote = page.getByTestId('tab-note')
+    this.kind = page.getByTestId('filter-kind')
+    this.other = page.getByTestId('empty-other')
     this.search = page.getByRole('searchbox', { name: 'Search devices' })
     this.views = page.getByTestId('views')
     this.direction = page.getByTestId('filter-direction')
@@ -35,14 +41,14 @@ export class DevicesPage {
     this.note = page.getByTestId('devices-note')
   }
 
-  /** The button for a scope: "all", "yours", "local" or "outside". */
-  view(scope: 'all' | 'yours' | 'local' | 'outside'): Locator {
-    return this.page.getByTestId(`view-${scope}`)
+  /** The tab for your own network, the Internet or everything. */
+  view(tab: 'network' | 'outside' | 'all'): Locator {
+    return this.page.getByTestId(`view-${tab}`)
   }
 
-  /** How many devices a scope's button says it has. */
-  count(scope: 'all' | 'yours' | 'local' | 'outside'): Locator {
-    return this.page.getByTestId(`count-${scope}`)
+  /** How many devices a tab says it has. */
+  count(tab: 'network' | 'outside' | 'all'): Locator {
+    return this.page.getByTestId(`count-${tab}`)
   }
 
   /** The card of the device with this address. */
@@ -87,7 +93,8 @@ export class DevicePage {
   constructor(page: Page) {
     this.heading = page.getByRole('heading', { level: 1 })
     this.description = page.getByTestId('page-description')
-    this.back = page.getByRole('link', { name: 'Devices' }).first()
+    // By its own mark: the menu has a link of the same name.
+    this.back = page.getByTestId('back')
     this.incomingTile = page.getByTestId('device-tile-incoming')
     this.outgoingTile = page.getByTestId('device-tile-outgoing')
     this.connections = page.getByTestId('connections')

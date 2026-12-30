@@ -24,7 +24,7 @@ from app.api.deps import Db, KeptInventory, KeptWeek, signed_in
 from app.assets import profile as profiles
 from app.assets.inventory import Asset
 from app.devices import seen
-from app.devices.seen import Direction, Scope, Sort
+from app.devices.seen import Direction, Scope, ScopeFilter, Sort
 from app.events.event import Severity
 from app.models import utcnow
 
@@ -85,6 +85,8 @@ class ScopeCounts(BaseModel):
     """How many devices there are of each scope, among those the search finds."""
 
     all: int
+    # On your own network: yours and local together.
+    network: int
     yours: int
     local: int
     outside: int
@@ -195,8 +197,11 @@ def list_devices(
         ),
     ] = "",
     scope: Annotated[
-        Scope | None,
-        Query(description="Only the home's own devices, other private addresses, or the Internet."),
+        ScopeFilter | None,
+        Query(
+            description="Only your own network (the home's devices and other local addresses), "
+            "one of those two, or the Internet."
+        ),
     ] = None,
     direction: Annotated[
         Direction | None,
@@ -226,6 +231,7 @@ def list_devices(
         total=found.total,
         counts=ScopeCounts(
             all=found.counts.everything,
+            network=found.counts.network,
             yours=found.counts.yours,
             local=found.counts.local,
             outside=found.counts.outside,

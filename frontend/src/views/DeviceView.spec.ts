@@ -65,6 +65,15 @@ describe('DeviceView', () => {
     expect(text('device-scope')).toBe('On the Internet')
   })
 
+  it.each([
+    ['outside', '/devices?scope=outside'],
+    ['yours', '/devices'],
+  ] as const)('goes back to the tab an address %s was on', async (scope, path) => {
+    const { wrapper } = await open({ answer: deviceDetail({ device: device({ scope }) }) })
+
+    expect(wrapper.find('[data-test="back"]').attributes('href')).toBe(path)
+  })
+
   it('says only whose it is when it has no name', async () => {
     const { wrapper } = await open()
 
