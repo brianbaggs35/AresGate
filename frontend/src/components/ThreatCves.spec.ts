@@ -180,6 +180,7 @@ describe('ThreatCves', () => {
 
     expect(find('cves-empty').text()).toContain('No CVEs yet')
     expect(find('cves-empty').text()).toContain('names a CVE')
+    expect(find('cves-empty').text()).toContain('Wazuh finds one')
     expect(find('cves-set-up').attributes('href')).toBe('/integrations')
     expect(find('cves-form').exists()).toBe(false)
   })

@@ -13,7 +13,7 @@ import { formatAgo, formatCount, formatDate } from '@/format'
 import { useSessionStore } from '@/stores/session'
 
 /**
- * The vulnerabilities (CVEs) that incidents name, with what NVD says of each: how severe it is,
+ * The vulnerabilities (CVEs) that incidents name or Wazuh found, with what NVD says of each: how severe it is,
  * what it is, and whether CISA lists it as exploited in the wild. AresGate asks NVD in the
  * background, one CVE at a time and within NVD's limits, so looking through them asks it nothing.
  * Newest asked first, filtered by rating and by whether it is exploited, searched by identifier,
@@ -126,7 +126,7 @@ onMounted(load)
 <template>
   <SectionCard
     title="Vulnerabilities"
-    description="The CVEs that incidents name, with what NVD says of each: how severe it is, and whether CISA lists it as exploited in the wild. AresGate asks NVD in the background, one at a time and within its limits, so looking through them asks it nothing. An answer nobody has looked at for the time set under Retention is removed."
+    description="The CVEs that incidents name and that Wazuh found on your machines, with what NVD says of each: how severe it is, and whether CISA lists it as exploited in the wild. AresGate asks NVD in the background, one at a time and within its limits, so looking through them asks it nothing. An answer nobody has looked at for the time set under Retention is removed."
     data-test="threat-cves"
   >
     <LoadError
@@ -143,7 +143,7 @@ onMounted(load)
     <EmptyState
       v-else-if="!kept(page) && !filtered"
       title="No CVEs yet"
-      description="When an incident names a CVE, AresGate asks NVD about it in the background once NVD is connected, and the answer shows up here."
+      description="When an incident names a CVE, or Wazuh finds one in the software on a machine, AresGate asks NVD about it in the background once NVD is connected, and the answer shows up here."
       data-test="cves-empty"
     >
       <v-btn :to="{ name: 'integrations' }" variant="tonal" data-test="cves-set-up">

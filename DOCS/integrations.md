@@ -11,10 +11,10 @@ connect it, change its settings, test it or disconnect it.
 | ntopng | Traffic of each host and of the interface, the application protocols they use, suspicious flows, the devices it sees, what it knows of each host, and its alerts | Authentication token, or user name and password |
 | Wazuh | Alerts, vulnerabilities and each machine's ports and software from the indexer, and the health of the agents from the manager | Two connections, each with a user name and password |
 | CrowdSec | The ban decisions CrowdSec has made | A bouncer's API key |
-| VirusTotal | How many security vendors flag each internet address an incident names, and who owns it | An API key, and whether it is a free or a premium key |
+| VirusTotal | How many security vendors flag each internet address an incident names, and each domain and web address seen on the wire | An API key, and whether it is a free or a premium key |
 | AlienVault OTX | Which threat reports from the OTX community name each internet address an incident names, and what they say it is part of                                                                                                         | An API key, and how fast to look things up            |
 | GreyNoise | Whether each internet address an incident names is one of the many that scan every address, or belongs to a common business service | An API key and the plan it belongs to, or no account at all |
-| NIST NVD | What the National Vulnerability Database says of each CVE an incident names: how severe it is, whether CISA has seen it exploited, and what it is | An API key, or none at all |
+| NIST NVD | What the National Vulnerability Database says of each CVE an incident names or Wazuh finds on a machine: how severe it is, whether CISA has seen it exploited, and what it is | An API key, or none at all |
 | Fingerbank | What each device on the network is, from its hardware address: its make and model, its operating system and how sure Fingerbank is | An API key, and whether the devices in incidents and threats are identified too |
 
 Each card's page starts with the steps to get what it asks for, taken from the product's own
@@ -384,6 +384,11 @@ protocol, and how long it lasted. They are there so an alert can be matched with
 it. A flow ntopng scored 0 is left out, and a flow is kept as it was when it was first seen. The
 sort (`sortColumn=column_score`) is read from ntopng's source; the documentation doesn't give it.
 
+The name ntopng gives the far end of one of these flows, when that end is on the internet, is one
+of the domains asked of the threat-intelligence services you have connected (see
+[Threat intelligence by kind](#threat-intelligence-by-kind)). What your own devices are called is
+never sent.
+
 ### What ntopng knows of a host
 
 Every half hour, for the same busy hosts, the operating system ntopng guesses (`os`, or the longer
@@ -645,6 +650,8 @@ in openssl 3.0.13 on web1 (High, CVSS 7.5)".
   `vulnerability`), and the analyst can be asked about them.
 - **A limit.** A run keeps the 1,000 with the highest CVSS score, which a home network doesn't
   reach.
+- **Looked up at NVD.** Once NVD is connected, AresGate asks it about these CVEs too (see
+  [NIST NVD](#nist-nvd)).
 
 ### Inventory
 
@@ -807,12 +814,14 @@ while a limit holds is not sent, and the connection is left as it was.
 
 ### What is asked about
 
-Each lookup is about one internet address that an incident from the last seven days names. A
-private address is never sent, nor one in the networks of the home's own internet side, since that
-would tell VirusTotal where the home is. Lookups go one at a time. An address with no answer kept
-is asked about first, the most recent incident's first. Once each has an answer, the lookups keep
-the answers up to date: the address whose answer went out of date longest ago is asked about again.
-An address that was asked about in the last hour waits, whatever came of it.
+Each lookup is about one internet address that an incident from the last seven days names, or a
+domain or web address seen in that time (see
+[Threat intelligence by kind](#threat-intelligence-by-kind)). A private address is never sent, nor
+one in the networks of the home's own internet side, since that would tell VirusTotal where the
+home is. Lookups go one at a time and take turns: a new address, a new domain, a new web address,
+and then the answer that went out of date longest ago, so none waits for another to run out. A
+turn with nothing to ask goes to the next. Of each kind, the most recently seen goes first. A
+subject that was asked about in the last hour waits, whatever came of it.
 
 VirusTotal's API documentation says that any indicator queried through the API is scanned and added
 to its dataset. So every address sent becomes known to VirusTotal, which is worth knowing before
@@ -957,14 +966,18 @@ subject of another kind is refused with the reason (`POST /api/threat-intel/look
 optional `kind` of `ip`, `domain` or `url`), so an address typed under Domains is not answered as
 a domain.
 
-The background lookups ask about internet addresses, domains and web addresses, for the recent
-incidents that name them, so all three tabs fill by themselves. An address is one an incident
-names. A domain is one a program read on the wire in an incident's alerts: the name a TLS client
-asked for, a name that was looked up, the host of a web request. A web address is a web request sent
-without encryption, asked about without its query (which is where a request carries what is
-private, such as a token) and without a fragment. Addresses come first, then domains, then web
-addresses, and a subject whose answer is still fresh is not asked about again (see
-[What is kept](#what-is-kept)). Each service is only asked about the kinds it answers about:
+The background lookups ask about internet addresses, domains and web addresses seen in the last
+seven days, so all three tabs fill by themselves. An address is one an incident names. A domain is
+one a program saw: in an incident's alerts, the name a TLS client asked for, a name that was looked
+up, the host of a web request, or the name ntopng gives the end of the connection that is on the
+internet; and the same name for the far end of the flows ntopng finds suspicious. A web address is
+a web request sent without encryption that was read in an incident's alerts, asked about without
+its query (which is where a request carries what is private, such as a token) and without a
+fragment, so that tab stays empty until a program sees one, and only VirusTotal answers about it.
+New addresses, domains, web addresses and out-of-date answers take turns, and a subject whose
+answer is still fresh is not asked about again (see [What is kept](#what-is-kept)). An answer is
+kept up to date while its subject is still being seen; after that it stays as it was, marked as out
+of date, until a search or a new sighting asks again. Each service is only asked about the kinds it answers about:
 VirusTotal all three, AlienVault OTX addresses and domains, GreyNoise addresses. What is refused
 before it is sent (a private address, a name on your own network, a web address with a password)
 is never sent to a service, whichever service the search was for.
@@ -1047,9 +1060,9 @@ indicators that belong to it, such as the addresses a botnet used. It is the sec
 threat-intelligence integration, beside VirusTotal, in the same **Threat intelligence** group on the
 Integrations page. Its address is fixed at `https://otx.alienvault.com`. Sign in to OTX, copy the
 OTX key from your account's settings, and paste it into the card. The key is encrypted and is never
-shown again. The card's **Lookup pace** sets how often the background loop asks about a new address:
+shown again. The card's **Lookup pace** sets how often the background loop asks about an address or a domain:
 
-| Pace               | A new address every | At most a day |
+| Pace               | A lookup every      | At most a day |
 | ------------------ | ------------------- | ------------- |
 | Gentle             | 90 seconds          | 1,500         |
 | Balanced (default) | 30 seconds          | 5,000         |
@@ -1257,9 +1270,9 @@ An API key is optional, and the card's **API key** setting chooses whether one i
 | Ask with an API key    | 50 requests in 30 seconds    | One lookup every 3 seconds at most          |
 | Ask without a key      | 5 requests in 30 seconds     | One lookup every 10 seconds at most         |
 
-NVD suggests waiting about six seconds between requests. A lookup is one request for one CVE, and
-there are rarely more than a few a day, so even no key is plenty; with one the CVEs of a flood of
-alerts are answered sooner. Ask for a key on NVD's
+NVD suggests waiting about six seconds between requests. A lookup is one request for one CVE. Even
+without a key that is thousands a day, which covers the flaws of a home's machines within hours;
+with one they are answered sooner. Ask for a key on NVD's
 [request page](https://nvd.nist.gov/developers/request-an-api-key) with an organization name, an
 email address and the organization type, and agree to its terms. NVD emails a link, good for seven
 days, that shows the key once. A key belongs to one person or application and is not to be shared.
@@ -1276,9 +1289,11 @@ a connection that has never passed a test has nothing to stay as, so there it sa
 ### What is asked about, and what is kept
 
 AresGate reads the CVE ids that recent incidents (the last 30 days) name in what their alerts say:
-the summary, the signature and what a program reported (including the CVEs Wazuh's vulnerability
-detector lists). Each is asked about once with `GET /rest/json/cves/2.0?cveIds=...`, the newest
-incident's first, and nothing else is sent. Nothing is asked until the connection has been tested.
+the summary, the signature and what a program reported. To those it adds the CVEs Wazuh's
+vulnerability detector found in the software on your machines (see
+[Vulnerabilities](#vulnerabilities)). Each is asked about with
+`GET /rest/json/cves/2.0?cveIds=...`, the newest incident's first and then the most serious of
+Wazuh's, and nothing but the id is sent. Nothing is asked until the connection has been tested.
 What NVD answers is kept in a table of its own, one row for each CVE:
 
 - the **CVSS score**, its rating (None, Low, Medium, High or Critical) and its vector. The newest

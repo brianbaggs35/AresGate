@@ -758,7 +758,8 @@ VIRUSTOTAL = Guide(
             title="Get an API key",
             connection="api",
             intro=(
-                "AresGate asks VirusTotal about the internet addresses in an incident, with the "
+                "AresGate asks VirusTotal about the internet addresses in an incident, and the "
+                "domains and web addresses seen on the wire, with the "
                 "API key from your account. VirusTotal says that key carries all of your "
                 "privileges."
             ),
@@ -816,7 +817,8 @@ OTX = Guide(
             connection="api",
             intro=(
                 "AresGate asks AlienVault OTX which threat reports from its community name the "
-                "internet addresses in an incident, with the OTX key from your account. The key "
+                "internet addresses in an incident, and the domains seen on the wire, with the "
+                "OTX key from your account. The key "
                 "is free."
             ),
             steps=(
@@ -835,9 +837,7 @@ OTX = Guide(
                 ),
                 Step(
                     title="Choose the lookup pace",
-                    detail=(
-                        "Gentle, balanced or fast sets how often AresGate asks about a new address."
-                    ),
+                    detail=("Gentle, balanced or fast sets how often AresGate asks about one."),
                     result="Set Lookup pace on the card.",
                     watch=(
                         "Every address asked about is shared with OTX, so only addresses on the "
@@ -929,7 +929,8 @@ NVD = Guide(
             connection="api",
             intro=(
                 "AresGate asks the National Vulnerability Database about the CVEs that incidents "
-                "name, to learn how severe each is and whether CISA has seen it exploited. NVD "
+                "name or Wazuh finds, to learn how severe each is and whether CISA has seen it "
+                "exploited. NVD "
                 "answers without a key, though slowly: with a free key it answers ten times as "
                 "fast, which is the better choice."
             ),

@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from typing import Any, cast
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select, update
@@ -18,6 +19,7 @@ from app.integrations import netguard, service
 from app.integrations.client import Call, CallFailed, Target
 from app.intel import budget, candidates, run, store, subjects, virustotal
 from app.models import (
+    Event,
     Incident,
     IncidentSignal,
     IntegrationConnection,
@@ -26,6 +28,7 @@ from app.models import (
     Interface,
 )
 from app.models.base import utcnow
+from app.partitions import EVENTS
 from tests.test_incidents_search import incident as make_incident
 
 NOW = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
@@ -76,13 +79,19 @@ def incident(session: Session, addresses: list[str], last_seen: datetime) -> Inc
     )
 
 
+def next_subject(
+    session: Session, provider: str, now: datetime, **more: Any
+) -> subjects.Subject | None:
+    """What comes next when no lookup has had a turn yet."""
+    found = candidates.next_turn(session, provider, now, **more)
+    return None if found is None else found.subject
+
+
 def next_address(
     session: Session, provider: str, now: datetime, *, ipv4_only: bool = False
 ) -> IPv4Address | IPv6Address | None:
     """The address that comes next, when it is an address that does."""
-    found = candidates.next_subject(
-        session, provider, now, ipv4_only=ipv4_only, kinds=frozenset({"ip"})
-    )
+    found = next_subject(session, provider, now, ipv4_only=ipv4_only, kinds=frozenset({"ip"}))
     return None if found is None else found.address
 
 
@@ -925,7 +934,7 @@ def named_incident(session: Session, *wires: dict[str, Any]) -> Incident:
 def next_names(session: Session, **more: Any) -> list[tuple[str, str]]:
     """What is asked about, one after the other, as each is answered."""
     found: list[tuple[str, str]] = []
-    while (subject := candidates.next_subject(session, PROVIDER, NOW, **more)) is not None:
+    while (subject := next_subject(session, PROVIDER, NOW, **more)) is not None:
         found.append((subject.kind, subject.text))
         store.keep(session, PROVIDER, subject, virustotal.Reported(CLEAN), NOW)
     return found
@@ -1037,10 +1046,10 @@ def test_a_name_with_a_fresh_answer_waits_and_one_that_is_old_is_asked_about_aga
     subject = subjects.parse("bad.example.org")
     store.keep(session, PROVIDER, subject, virustotal.Reported(CLEAN), NOW - timedelta(days=1))
 
-    assert candidates.next_subject(session, PROVIDER, NOW) is None
+    assert next_subject(session, PROVIDER, NOW) is None
 
     store.keep(session, PROVIDER, subject, virustotal.Reported(CLEAN), NOW - timedelta(days=8))
-    again = candidates.next_subject(session, PROVIDER, NOW)
+    again = next_subject(session, PROVIDER, NOW)
 
     assert again is not None
     assert (again.kind, again.text) == ("domain", "bad.example.org")
@@ -1059,7 +1068,7 @@ def test_a_name_asked_about_within_the_hour_waits(session: Session) -> None:
     )
     session.commit()
 
-    assert candidates.next_subject(session, PROVIDER, NOW) is None
+    assert next_subject(session, PROVIDER, NOW) is None
 
 
 def test_a_lookup_with_no_subject_does_not_stop_anything(session: Session) -> None:
@@ -1071,7 +1080,7 @@ def test_a_lookup_with_no_subject_does_not_stop_anything(session: Session) -> No
     )
     session.commit()
 
-    found = candidates.next_subject(session, PROVIDER, NOW)
+    found = next_subject(session, PROVIDER, NOW)
 
     assert found is not None
     assert found.text == "bad.example.org"
@@ -1097,3 +1106,226 @@ def test_the_loop_asks_about_a_domain_and_keeps_the_answer_for_the_domains_tab(
     assert (row.kind, row.subject, row.host) == ("domain", "cloud.example.net", "cloud.example.net")
     [lookup] = session.scalars(select(IntelLookup)).all()
     assert (lookup.kind, lookup.subject, lookup.address) == ("domain", "cloud.example.net", None)
+
+
+# -- taking turns, and the names ntopng saw
+
+
+def turns_taken(
+    session: Session, count: int, *, after: str | None = None, **more: Any
+) -> list[tuple[str, str]]:
+    """Whose turn each of the next lookups is and what it asks about, as each is answered."""
+    found: list[tuple[str, str]] = []
+    for _ in range(count):
+        turn = candidates.next_turn(session, PROVIDER, NOW, after=after, **more)
+        if turn is None:
+            break
+        found.append((turn.whose, turn.subject.text))
+        store.keep(session, PROVIDER, turn.subject, virustotal.Reported(CLEAN), NOW)
+        after = turn.whose
+    return found
+
+
+def old_answer(session: Session, text: str, age: timedelta) -> None:
+    store.keep(session, PROVIDER, subjects.parse(text), virustotal.Reported(CLEAN), NOW - age)
+
+
+def test_addresses_names_and_old_answers_take_turns(session: Session) -> None:
+    named_incident(
+        session,
+        {"lookup": {"name": "one.example.org"}},
+        {"lookup": {"name": "two.example.org"}},
+        {"lookup": {"name": "old.example.org"}},
+        {"request": {"host": "one.example.org", "url": "/x"}},
+    )
+    incident(session, ["1.1.1.1", "9.9.9.9", "93.184.216.34"], NOW - timedelta(hours=2))
+    old_answer(session, "old.example.org", timedelta(days=9))
+    session.commit()
+
+    assert turns_taken(session, 10) == [
+        ("ip", "1.1.1.1"),
+        ("domain", "one.example.org"),
+        ("url", "http://one.example.org/x"),
+        ("refresh", "old.example.org"),
+        ("ip", "9.9.9.9"),
+        ("domain", "two.example.org"),
+        ("ip", "93.184.216.34"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("after", "turn"),
+    [(None, "ip"), ("ip", "domain"), ("domain", "ip"), ("refresh", "ip"), ("other", "ip")],
+)
+def test_the_turn_after_the_last_goes_first_and_an_empty_one_is_passed_over(
+    session: Session, after: str | None, turn: str
+) -> None:
+    named_incident(session, {"lookup": {"name": "one.example.org"}})
+    incident(session, [str(ADDRESS)], NOW - timedelta(hours=2))
+
+    found = candidates.next_turn(session, PROVIDER, NOW, after=after)
+
+    assert found is not None
+    assert found.whose == turn
+
+
+def signal_with_evidence(session: Session, found: Incident, **evidence: Any) -> None:
+    session.add(
+        IncidentSignal(
+            incident_id=found.id,
+            event_id=session.scalar(
+                select(func.coalesce(func.max(IncidentSignal.event_id), 0) + 1)
+            ),
+            occurred_at=NOW - timedelta(minutes=1),
+            source="ntopng",
+            kind="alert",
+            severity=2,
+            summary="An alert",
+            evidence={"facts": [], "tags": [], "mitre": [], "indicators": [], **evidence},
+        )
+    )
+    session.commit()
+
+
+def names_wanted(session: Session) -> list[str]:
+    return [name for _, name in next_names(session, kinds=frozenset({"domain"}))]
+
+
+def test_the_names_an_ntopng_alert_gives_the_far_end_and_what_was_asked_for_are_wanted(
+    session: Session,
+) -> None:
+    signal_with_evidence(
+        session,
+        incident(session, [str(HOME)], NOW - timedelta(hours=1)),
+        flow={
+            "client": {"address": str(HOME), "name": "laptop.mydomain.net"},
+            "server": {"address": str(ADDRESS), "name": "far.example.org"},
+        },
+        indicators=[
+            {"kind": "hostname", "value": "nas.mydomain.net"},
+            {"kind": "dns", "value": "looked.example.org"},
+            {"kind": "sni", "value": "asked.example.org"},
+            {"kind": "community_id", "value": "1:abc"},
+        ],
+    )
+
+    assert names_wanted(session) == [
+        "far.example.org",
+        "looked.example.org",
+        "asked.example.org",
+    ]
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        {"address": "not an address", "name": "far.example.org"},
+        {"name": "far.example.org"},
+        {"address": str(ADDRESS)},
+        {"address": str(ADDRESS), "name": str(OTHER)},
+        "text",
+    ],
+    ids=["no address", "no address member", "no name", "a name that is an address", "no members"],
+)
+def test_an_end_with_no_name_on_the_internet_gives_none(session: Session, end: object) -> None:
+    signal_with_evidence(
+        session,
+        incident(session, [str(HOME)], NOW - timedelta(hours=1)),
+        flow={"client": end},
+        indicators="text",
+    )
+
+    assert names_wanted(session) == []
+
+
+def flow_event(
+    session: Session,
+    client: object,
+    server: object,
+    *,
+    age: timedelta = timedelta(hours=1),
+    source: str = "ntopng",
+    kind: str = "flow",
+) -> None:
+    EVENTS.ensure(session, {EVENTS.containing(NOW - age)})
+    session.add(
+        Event(
+            source=source,
+            connection="api",
+            kind=kind,
+            severity=0,
+            occurred_at=NOW - age,
+            summary="A flow",
+            fingerprint=uuid4().hex,
+            raw={"client": client, "server": server},
+        )
+    )
+    session.commit()
+
+
+def test_the_names_of_the_far_ends_of_ntopng_s_flows_are_wanted_the_newest_first(
+    session: Session,
+) -> None:
+    interface(session, "internet", ["8.8.4.0/24"])
+    flow_event(
+        session,
+        {"ip": str(HOME), "name": "laptop.mydomain.net"},
+        {"ip": str(ADDRESS), "name": "older.example.org"},
+        age=timedelta(days=2),
+    )
+    flow_event(
+        session,
+        {"ip": str(WAN), "name": "home.mydomain.net"},
+        {"ip": str(ADDRESS), "name": "newer.example.org"},
+    )
+    flow_event(session, {}, {"ip": str(ADDRESS), "name": "stale.example.org"}, age=timedelta(8))
+    flow_event(session, {}, {"ip": str(ADDRESS), "name": "a.example.org"}, kind="alert")
+    flow_event(session, {}, {"ip": str(ADDRESS), "name": "b.example.org"}, source="wazuh")
+
+    assert names_wanted(session) == ["newer.example.org", "older.example.org"]
+
+
+def test_only_so_many_names_of_each_kind_are_wanted(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(candidates, "NAMES", 1)
+    named_incident(
+        session,
+        {"request": {"host": "one.example.org"}},
+        {"request": {"host": "two.example.org"}},
+    )
+
+    assert next_names(session) == [
+        ("domain", "one.example.org"),
+        ("url", "http://one.example.org/"),
+    ]
+
+
+def test_the_loop_remembers_whose_turn_it_was(
+    session: Session, settings: Settings, connected: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named_incident(session, {"certificate": {"sni": "cloud.example.net"}})
+    incident(session, [str(ADDRESS)], NOW - timedelta(hours=1))
+    session.execute(update(Incident).values(last_seen_at=utcnow() - timedelta(minutes=5)))
+    session.commit()
+    answering(monkeypatch, virustotal.Reported(report=REPORT))
+    turns = {virustotal.PROVIDER: "ip"}
+
+    asked = asyncio.run(run.lookup_once(new_session_for(session), settings, _record, turns=turns))
+
+    assert asked is True
+    assert turns == {virustotal.PROVIDER: "domain"}
+
+
+def test_nothing_is_searched_for_before_a_lookup_may_go(
+    session: Session, settings: Settings, connected: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookup_at(session, utcnow())
+    session.commit()
+
+    def search(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("It looked for something to ask about")
+
+    monkeypatch.setattr(candidates, "next_turn", search)
+
+    assert asyncio.run(run.lookup_once(new_session_for(session), settings, _record)) is False

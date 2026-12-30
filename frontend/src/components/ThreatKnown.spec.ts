@@ -225,17 +225,17 @@ describe('ThreatKnown', () => {
     )
 
     expect(find('known-empty').text()).toContain('Nothing is kept yet')
-    expect(find('known-empty').text()).toContain('from a lookup about an incident')
+    expect(find('known-empty').text()).toContain('from a lookup AresGate makes on its own')
     expect(find('known-form').exists()).toBe(false)
   })
 
   it.each([
-    ['ip', 'IP addresses'],
-    ['domain', 'domains'],
-    ['url', 'web addresses'],
+    ['ip', 'IP addresses', 'the addresses that recent incidents name'],
+    ['domain', 'domains', 'in the connections ntopng finds suspicious'],
+    ['url', 'web addresses', 'the web requests sent without encryption'],
   ] as const)(
-    'says the %s tab fills from what recent incidents name, and by a search',
-    async (kind, plural) => {
+    'says what fills the %s tab on its own, and that a search does too',
+    async (kind, plural, source) => {
       const { find } = await mountKnown(
         knownPage({
           total: 0,
@@ -246,8 +246,8 @@ describe('ThreatKnown', () => {
       )
 
       const text = find('known-empty').text()
-      expect(text).toContain(`from a lookup about an incident, shows up here for ${plural}`)
-      expect(text).toContain(`AresGate asks about the ones that recent incidents name`)
+      expect(text).toContain(`from a lookup AresGate makes on its own, shows up here for ${plural}`)
+      expect(text).toContain(source)
     },
   )
 

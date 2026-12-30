@@ -1,6 +1,6 @@
-"""The loop that asks NVD about the CVEs that incidents name, one at a time and inside its limits.
-It runs in the worker, beside the collectors and the threat-intelligence loop, and asks nothing
-until the connection has been tested and has worked.
+"""The loop that asks NVD about the CVEs that incidents name or Wazuh found, one at a time and
+inside its limits. It runs in the worker, beside the collectors and the threat-intelligence loop,
+and asks nothing until the connection has been tested and has worked.
 
 NVD allows 5 requests in a rolling 30 seconds without a key and 50 with one, and suggests waiting
 six seconds between requests. A request goes out at most every ``SPACING_WITHOUT_KEY`` without a

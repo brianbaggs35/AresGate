@@ -50,11 +50,19 @@ const reportOpen = ref(false)
 const checking = ref(false)
 const problem = ref<string | null>(null)
 
-/** What to say when nothing is kept. Addresses, domains and web addresses are all looked up on their
- * own, for the incidents whose alerts name them, so an empty list means none has been seen yet. */
+/** What AresGate looks up on its own, of each kind. */
+const LOOKED_UP: Record<SubjectKind, string> = {
+  ip: 'the addresses that recent incidents name',
+  domain:
+    'the domains your programs saw, in the alerts of recent incidents and in the connections ntopng finds suspicious',
+  url: 'the web requests sent without encryption that your programs saw in the alerts of recent incidents',
+}
+
+/** What to say when nothing is kept. All three kinds are looked up on their own, so an empty list
+ * means none has been seen yet. */
 const emptyDescription = computed(
   () =>
-    `The first answer from a search, or from a lookup about an incident, shows up here for ${type.value.plural}. AresGate asks about the ones that recent incidents name, so ${type.value.plural} that none of them has named yet are not here until you search for one.`,
+    `The first answer from a search, or from a lookup AresGate makes on its own, shows up here for ${type.value.plural}. It asks about ${LOOKED_UP[props.kind]}, so one it has not seen is not here until you search for it.`,
 )
 
 const filtered = computed(() => text.value !== '' || judgement.value !== null)
@@ -194,7 +202,7 @@ onMounted(load)
 <template>
   <SectionCard
     title="What AresGate knows"
-    :description="`Every answer the services gave about ${type.plural} is kept here, whether you searched for it or AresGate looked it up for an incident. Looking through them asks no service anything. An answer is checked again once it is no longer fresh: after two days if it was flagged or had no report, and after a week if nothing flagged it. Answers nobody has looked at for the time set under Retention are removed.`"
+    :description="`Every answer the services gave about ${type.plural} is kept here, whether you searched for it or AresGate looked it up on its own. Looking through them asks no service anything. While it is still being seen, an answer is checked again once it is no longer fresh: after two days if it was flagged or had no report, and after a week if nothing flagged it. Answers nobody has looked at for the time set under Retention are removed.`"
     data-test="threat-known"
   >
     <LoadError

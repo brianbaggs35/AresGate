@@ -469,7 +469,8 @@ TIER_CAUTION = (
     "depend on your plan. Pick the level your key has: on free, AresGate spaces its lookups to "
     "the limits. VirusTotal also shares each address, domain and web address it is asked about "
     "with its community, so only those on the internet are sent. Domains and web addresses are "
-    "the ones that recent incidents' alerts name, and a web address is sent without its query."
+    "the ones seen in recent incidents' alerts and, for domains, at the far end of the flows "
+    "ntopng finds suspicious; a web address is sent without its query."
 )
 
 VIRUSTOTAL = IntegrationDef(
@@ -511,8 +512,8 @@ VIRUSTOTAL = IntegrationDef(
 )
 
 PACE_NOTE = (
-    "OTX publishes no limit on requests, so AresGate paces itself. Gentle asks about one new "
-    "address every 90 seconds, balanced every 30 and fast every 10, each with a cap on a day's "
+    "OTX publishes no limit on requests, so AresGate paces itself. Gentle asks about one address "
+    "or domain every 90 seconds, balanced every 30 and fast every 10, each with a cap on a day's "
     "lookups. If OTX ever answers that it is being asked too much, lookups stop for five minutes."
 )
 
@@ -520,8 +521,9 @@ ALIENVAULT_OTX = IntegrationDef(
     key="otx",
     name="AlienVault OTX",
     provides=(
-        "Which threat reports from the OTX community name each internet address in an incident, "
-        "and what they say it is part of, so that the AI weighs that when it classifies."
+        "Which threat reports from the OTX community name each internet address in an incident "
+        "or domain seen on the wire, and what they say it is part of, so that the AI weighs that "
+        "when it classifies."
     ),
     icon="threats",
     category=THREAT_INTELLIGENCE,
@@ -621,8 +623,9 @@ GREYNOISE = IntegrationDef(
 )
 
 NVD_NOTE = (
-    "NVD is asked about CVEs only: the identifiers that the incidents name, and nothing else is "
-    "sent, no address and nothing of your network. A key is optional. Without one NVD allows 5 "
+    "NVD is asked about CVEs only: the identifiers that the incidents name and that Wazuh finds "
+    "on your machines. Nothing else is sent: no address, machine or list of software. A key is "
+    "optional. Without one NVD allows 5 "
     "requests in 30 seconds, and with one 50, and AresGate asks about one CVE every few seconds "
     "at most, so the free key is more than enough. A key belongs to one person or application "
     "and is not to be shared."
@@ -632,7 +635,8 @@ NVD = IntegrationDef(
     key="nvd",
     name="NIST NVD",
     provides=(
-        "What the National Vulnerability Database says of each CVE an incident names: its CVSS "
+        "What the National Vulnerability Database says of each CVE an incident names or Wazuh "
+        "finds: its CVSS "
         "score and rating, the weakness behind it, and whether CISA lists it as exploited in the "
         "wild, so that the AI weighs how dangerous it is when it classifies."
     ),
