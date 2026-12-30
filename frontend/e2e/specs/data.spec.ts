@@ -77,6 +77,28 @@ test.describe('data page', () => {
     ).toHaveText('56 readings · the oldest just now')
   })
 
+  test('lists what is kept at once, and says when it could not be counted', async ({
+    page,
+    harness,
+    data,
+  }) => {
+    await harness.createEvents([{ source: 'opnsense', seconds_ago: 3600 }])
+    const counting = /\/api\/events\/storage$/
+    await page.route(counting, (route) => route.abort())
+
+    await data.goto()
+
+    const opnsense = data.source(data.eventsCard, 'OPNsense').getByTestId('retention-holds')
+    await expect(data.eventsCard.getByTestId('retention-count-error')).toBeVisible()
+    await expect(opnsense).toHaveText(/^the oldest /)
+
+    await page.unroute(counting)
+    await data.eventsCard.getByTestId('events-refresh').click()
+
+    await expect(opnsense).toHaveText(/^1 event · the oldest /)
+    await expect(data.eventsCard.getByTestId('retention-count-error')).toBeHidden()
+  })
+
   test('has no chart until something is stored', async ({ data }) => {
     await data.goto()
     await expect(data.eventsCard.getByTestId('retention-source')).toHaveCount(9)

@@ -3,7 +3,7 @@ The samples themselves are read by the pages that chart them."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy.orm import Session
 
@@ -26,7 +26,8 @@ class MetricSourceOut(BaseModel):
     days: int | None
     # How many days its samples are kept for, whichever of the two that comes from.
     effective_days: int
-    samples: int
+    # How many are kept, or None when they were not counted.
+    samples: int | None
     oldest_at: AwareDatetime | None
 
 
@@ -36,33 +37,48 @@ class MetricStorageOut(BaseModel):
 
 
 def _source(
-    key: str, loaded: retention.Retention, stored: dict[str, retention.Stored]
+    key: str,
+    loaded: retention.Retention,
+    stored: dict[str, retention.Stored],
+    *,
+    counted: bool = True,
 ) -> MetricSourceOut:
     found = stored.get(key)
+    none_of_them = 0 if counted else None
     return MetricSourceOut(
         source=key,
         name=registry.INTEGRATIONS[key].name,
         days=loaded.own.get(key),
         effective_days=loaded.days(key),
-        samples=found.rows if found else 0,
+        samples=found.rows if found else none_of_them,
         oldest_at=found.oldest if found else None,
     )
 
 
-def _storage(db: Session, settings: Settings) -> MetricStorageOut:
+def _storage(db: Session, settings: Settings, *, counted: bool) -> MetricStorageOut:
     loaded = retention.load(db, settings)
-    stored = retention.stored(db)
+    stored = retention.stored(db) if counted else retention.oldest(db, registry.INTEGRATIONS)
     return MetricStorageOut(
         default_days=loaded.default,
-        sources=[_source(key, loaded, stored) for key in registry.INTEGRATIONS],
+        sources=[_source(key, loaded, stored, counted=counted) for key in registry.INTEGRATIONS],
     )
 
 
 @router.get("/storage")
-def get_storage(db: Db, settings: SettingsDep) -> MetricStorageOut:
+def get_storage(
+    db: Db,
+    settings: SettingsDep,
+    counts: Annotated[
+        bool,
+        Query(
+            description="Count what is stored. Counting reads all of it, which is slow on a "
+            "long history; without it, only when the oldest is from is given."
+        ),
+    ] = True,
+) -> MetricStorageOut:
     """Each integration's samples: how many are kept, how old the oldest is and for how long they
     are kept."""
-    return _storage(db, settings)
+    return _storage(db, settings, counted=counts)
 
 
 @router.put("/storage/{key}")
@@ -89,4 +105,4 @@ def set_retention(
     )
     db.commit()
     loaded = retention.load(db, settings)
-    return _source(key, loaded, retention.stored(db))
+    return _source(key, loaded, retention.stored(db, key))

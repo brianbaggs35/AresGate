@@ -30,6 +30,16 @@ describe('logs', () => {
     expect(get).toHaveBeenNthCalledWith(2, '/logs?after=1793000000000000.12')
   })
 
+  it('asks for every match to be counted, only when told to', async () => {
+    const get = vi.spyOn(client, 'apiGet').mockResolvedValue({ items: [] })
+
+    await fetchLogs({ limit: 1, exact: true })
+    await fetchLogs({ limit: 1, exact: false })
+
+    expect(get).toHaveBeenNthCalledWith(1, '/logs?limit=1&exact=true')
+    expect(get).toHaveBeenNthCalledWith(2, '/logs?limit=1')
+  })
+
   it('reads one event whole by where it is in the order', async () => {
     const answer = { id: 4 }
     const get = vi.spyOn(client, 'apiGet').mockResolvedValue(answer)

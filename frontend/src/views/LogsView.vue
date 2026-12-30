@@ -75,7 +75,18 @@ function show(text: string) {
 const items = ref<LogEvent[]>([])
 const pending = ref<LogEvent[]>([])
 const more = ref(false)
+/** How the events are spread, which is asked for apart from them, since it reads far more. */
 const summary = ref<LogSummary | null>(null)
+/** The search the summary is of, and why it could not be had. */
+const summaryOf = ref<string | null>(null)
+const summaryError = ref<string | null>(null)
+const summarising = ref(false)
+/** Whether every match was counted, which someone asked for, and whether it is being. */
+const counted = ref(false)
+const counting = ref(false)
+const countError = ref<string | null>(null)
+/** Which summary request is the newest, so the answer to an older one is dropped. */
+let latestSummary = 0
 const terms = ref<SearchTerm[]>([])
 /** The search that `terms` are the reading of, which is not the one applied while that is wrong. */
 const answered = ref<string | null>(null)
@@ -102,14 +113,16 @@ async function load() {
   const asked = q.value
   loading.value = true
   try {
-    const page: LogPage = await session.call(() =>
-      fetchLogs({ q: asked, tz: zone(), limit: PAGE_SIZE }),
+    // The events are asked for first; how they are spread is asked alongside and not waited for.
+    const rows = session.call(() =>
+      fetchLogs({ q: asked, tz: zone(), limit: PAGE_SIZE, summary: false }),
     )
+    void loadSummary()
+    const page: LogPage = await rows
     if (mine !== latest) return
     items.value = page.items
     pending.value = []
     more.value = page.more
-    summary.value = page.summary
     terms.value = page.terms
     answered.value = asked
     loaded.value = true
@@ -126,6 +139,52 @@ async function load() {
     }
   } finally {
     if (mine === latest) loading.value = false
+  }
+}
+
+/** How the search is spread, of the newest events that match: the page shows the events without
+ * waiting for it. */
+async function loadSummary() {
+  const mine = ++latestSummary
+  const asked = q.value
+  summarising.value = true
+  counting.value = false
+  counted.value = false
+  countError.value = null
+  try {
+    const page = await session.call(() => fetchLogs({ q: asked, tz: zone(), limit: 1 }))
+    if (mine !== latestSummary) return
+    summary.value = page.summary
+    summaryOf.value = asked
+    summaryError.value = null
+  } catch (error) {
+    if (mine !== latestSummary) return
+    summaryError.value = errorMessage(error)
+  } finally {
+    if (mine === latestSummary) summarising.value = false
+  }
+}
+
+/** Counts every match, which reads all that is kept: only when asked. */
+async function countAll() {
+  const mine = ++latestSummary
+  const asked = q.value
+  counting.value = true
+  countError.value = null
+  summarising.value = false
+  try {
+    const page = await session.call(() =>
+      fetchLogs({ q: asked, tz: zone(), limit: 1, exact: true }),
+    )
+    if (mine !== latestSummary) return
+    summary.value = page.summary
+    summaryOf.value = asked
+    counted.value = true
+  } catch (error) {
+    if (mine !== latestSummary) return
+    countError.value = errorMessage(error)
+  } finally {
+    if (mine === latestSummary) counting.value = false
   }
 }
 
@@ -207,18 +266,25 @@ async function tail() {
   }
 }
 
-/** How the search is spread, asked again now and then, since it changes as events arrive. */
+/** How the search is spread, asked again now and then, since it changes as events arrive. Not
+ * while one is still on its way, nor over a count of everything, which would be lost. */
 async function refreshSummary() {
   if (!live.value || searchError.value || !loaded.value || loading.value) return
-  const mine = latest
+  if (summarising.value || counting.value || counted.value) return
+  const mine = ++latestSummary
   const asked = q.value
+  summarising.value = true
   try {
     const page = await session.call(() => fetchLogs({ q: asked, tz: zone(), limit: 1 }))
-    if (mine !== latest) return
+    if (mine !== latestSummary) return
     summary.value = page.summary
+    summaryOf.value = asked
+    summaryError.value = null
     terms.value = page.terms
   } catch {
     // The events that are on screen are still right; the next time will try again.
+  } finally {
+    if (mine === latestSummary) summarising.value = false
   }
 }
 
@@ -249,8 +315,12 @@ watch(live, (on) => {
 })
 
 const shownTerms = computed(() => (answered.value === q.value ? terms.value : []))
+/** The summary, while it is of the events on screen or of the search being made. */
+const spread = computed(() =>
+  summaryOf.value === q.value || summaryOf.value === answered.value ? summary.value : null,
+)
 const facetGroups = computed(() => {
-  const facets = summary.value?.facets
+  const facets = spread.value?.facets
   if (!facets) return []
   return groupsOf(
     { name: 'Severity', choices: severityChoices(facets.severity, q.value) },
@@ -317,11 +387,17 @@ const empty = computed(() => {
   }
 })
 
-const matched = computed(() => {
-  const found = summary.value
+/** How many matched, as far as it was counted. */
+const total = computed(() => {
+  const found = spread.value
   if (!found) return null
-  const count = formatCount(found.matched)
-  return `${count} ${found.matched === 1 ? 'event' : 'events'}`
+  const more = found.partial ? '+' : ''
+  return `${formatCount(found.matched)}${more}`
+})
+const matched = computed(() => {
+  if (total.value === null) return null
+  const noun = spread.value?.matched === 1 ? 'event' : 'events'
+  return `${total.value} ${noun}`
 })
 
 const updated = computed(() =>
@@ -446,15 +522,36 @@ usePolling(() => {
 
       <SearchFacets :groups="facetGroups" @toggle="toggleFacet" />
 
-      <v-card v-if="summary" class="pa-5 pa-sm-6" data-test="volume-card">
+      <v-card v-if="spread" class="pa-5 pa-sm-6" data-test="volume-card">
         <LogVolume
-          :volume="summary.volume"
-          :matched="summary.matched"
-          :capped="summary.capped"
-          :loading="loading"
+          :volume="spread.volume"
+          :matched="spread.matched"
+          :partial="spread.partial"
+          :capped="spread.capped"
+          :loading="loading || (summarising && summaryOf !== q)"
           @range="pickRange"
         />
+        <div v-if="spread.partial" class="logs__partial" data-test="partial">
+          <p class="text-body-medium text-medium-emphasis">
+            These counts are of the newest {{ formatCount(spread.matched) }} matches.
+          </p>
+          <v-btn variant="tonal" :loading="counting" data-test="count-all" @click="countAll">
+            Count every match
+          </v-btn>
+        </div>
+        <v-alert v-if="countError" type="warning" variant="tonal" data-test="count-error">
+          {{ countError }}
+        </v-alert>
       </v-card>
+      <v-skeleton-loader v-else-if="summarising" type="image" data-test="volume-loading" />
+      <v-alert
+        v-else-if="summaryError && !searchError"
+        type="warning"
+        variant="tonal"
+        data-test="summary-error"
+      >
+        {{ summaryError }}
+      </v-alert>
 
       <div class="logs__bar">
         <p v-if="matched" class="logs__matched text-title-medium" data-test="matched">
@@ -539,8 +636,7 @@ usePolling(() => {
 
       <div v-if="more && !searchError" class="logs__more" data-test="more">
         <p class="text-body-medium text-medium-emphasis">
-          Showing {{ formatCount(items.length)
-          }}{{ summary ? ` of ${formatCount(summary.matched)}` : '' }}.
+          Showing {{ formatCount(items.length) }}{{ total === null ? '' : ` of ${total}` }}.
         </p>
         <v-btn variant="outlined" :loading="loadingMore" data-test="show-older" @click="loadMore">
           Show older events
@@ -569,6 +665,19 @@ usePolling(() => {
 </template>
 
 <style scoped>
+.logs__partial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-block-start: 0.75rem;
+}
+
+.logs__partial p {
+  margin: 0;
+}
+
 .logs__bar {
   display: flex;
   flex-wrap: wrap;

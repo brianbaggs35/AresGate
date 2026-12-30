@@ -15,7 +15,10 @@ describe('DataView', () => {
 
     expect(wrapper.find('[data-test="events-retention-card"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="metrics-retention-card"]').exists()).toBe(true)
-    expect(fetchIt.mock.calls.map(([kind]) => kind).sort()).toEqual(['events', 'metrics'])
+    expect([...new Set(fetchIt.mock.calls.map(([kind]) => kind))].sort()).toEqual([
+      'events',
+      'metrics',
+    ])
   })
 
   it('shows one card when the other cannot load', async () => {

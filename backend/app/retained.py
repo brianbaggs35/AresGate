@@ -5,7 +5,7 @@ gives. Removing them is done in two ways: a week that ended before even the long
 period began is dropped whole, and the rest is deleted by source and time. A past week left with
 nothing after that is dropped too."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -44,7 +44,8 @@ class Retention:
 class Stored:
     """What is kept of one source's rows."""
 
-    rows: int
+    # None when they were not counted.
+    rows: int | None
     oldest: datetime | None
 
 
@@ -93,12 +94,23 @@ class Retained:
         else:
             row.days = days
 
-    def stored(self, db: Session) -> dict[str, Stored]:
-        """How many rows each source has, and when the oldest is from."""
-        rows = db.execute(
-            select(self.source, func.count(), func.min(self.time)).group_by(self.source)
-        )
-        return {source: Stored(count, oldest) for source, count, oldest in rows}
+    def stored(self, db: Session, source: str | None = None) -> dict[str, Stored]:
+        """How many rows each source has, or the one named, and when the oldest is from. This
+        reads every row that is counted."""
+        counted = select(self.source, func.count(), func.min(self.time)).group_by(self.source)
+        if source is not None:
+            counted = counted.where(self.source == source)
+        return {name: Stored(count, oldest) for name, count, oldest in db.execute(counted)}
+
+    def oldest(self, db: Session, sources: Iterable[str]) -> dict[str, Stored]:
+        """When the oldest row of each of these sources is from, without counting any: the index
+        on the source and the time answers each at once, however many rows there are."""
+        found: dict[str, Stored] = {}
+        for source in sources:
+            oldest = db.scalar(select(func.min(self.time)).where(self.source == source))
+            if oldest is not None:
+                found[source] = Stored(None, oldest)
+        return found
 
     def purge_expired(self, db: Session, settings: Settings, now: datetime) -> Purged:
         """Removes the rows past their retention period. Commits."""

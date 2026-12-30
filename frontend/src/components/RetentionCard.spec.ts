@@ -118,7 +118,7 @@ describe('RetentionCard', () => {
 
     it('asks for its own kind of data', async () => {
       const { fetchIt } = await open('metrics')
-      expect(fetchIt).toHaveBeenCalledExactlyOnceWith('metrics')
+      expect(fetchIt.mock.calls).toEqual([['metrics', { counts: false }], ['metrics']])
     })
 
     it('says what the events are and for how long they are kept unless chosen otherwise', async () => {
@@ -213,6 +213,132 @@ describe('RetentionCard', () => {
     })
   })
 
+  describe('while what is stored is counted', () => {
+    /** What the API says at once, before anything is counted. */
+    const uncounted = () =>
+      stored([opnsense, wazuh, ntopng].map((source) => ({ ...source, count: null })))
+
+    /** A card whose list has arrived and whose counts are still on their way. */
+    async function counting() {
+      let finish = {} as {
+        resolve: (storage: storageApi.Storage) => void
+        reject: (reason: Error) => void
+      }
+      const fetchIt = vi
+        .spyOn(storageApi, 'fetchStorage')
+        .mockResolvedValueOnce(uncounted())
+        .mockReturnValueOnce(new Promise((resolve, reject) => (finish = { resolve, reject })))
+      const setIt = vi.spyOn(storageApi, 'setRetention')
+      const mounted = await mountWithPlugins(RetentionCard, {
+        signedIn: 'admin',
+        withApp: true,
+        props: { kind: 'events' },
+      })
+      await flushPromises()
+      const find = (selector: string) => mounted.wrapper.find(`[data-test="${selector}"]`)
+      const holds = () =>
+        mounted.wrapper.findAll('[data-test="retention-holds"]').map((line) => line.text())
+      return { ...mounted, finish, fetchIt, setIt, find, holds }
+    }
+
+    it('lists each integration at once, and fills the numbers in when they come', async () => {
+      const { finish, find, holds } = await counting()
+
+      expect(holds()).toEqual([
+        'Counting… · the oldest 3 days ago',
+        'Counting… · the oldest 40 days ago',
+        'No events stored',
+      ])
+      expect(find('events-chart').exists()).toBe(false)
+
+      finish.resolve(stored())
+      await flushPromises()
+
+      expect(holds()[0]).toBe('12,408 events · the oldest 3 days ago')
+      expect(find('events-chart').exists()).toBe(true)
+    })
+
+    it('keeps the list, and says why, when counting fails', async () => {
+      const { finish, find, holds } = await counting()
+
+      finish.reject(offline())
+      await flushPromises()
+
+      expect(find('retention-count-error').text()).toContain("Can't reach AresGate.")
+      expect(find('retention-error').exists()).toBe(false)
+      expect(holds()[0]).toBe('the oldest 3 days ago')
+    })
+
+    it('asks before removing what is stored, though it is not counted yet', async () => {
+      const { wrapper } = await counting()
+
+      await wrapper.findAll('[data-test="retention-change"]')[0]?.trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLInputElement>('[data-test="retention-custom"] input')!.click()
+      await flushPromises()
+      const field = document.querySelector<HTMLInputElement>('[data-test="retention-days"] input')!
+      field.value = '2'
+      field.dispatchEvent(new Event('input'))
+      await flushPromises()
+      document.querySelector<HTMLButtonElement>('[data-test="retention-save"]')!.click()
+      await flushPromises()
+
+      expect(wrapper.findComponent(ConfirmDialog).props('modelValue')).toBe(true)
+    })
+
+    it.each([
+      [
+        'answer',
+        (end: Awaited<ReturnType<typeof counting>>['finish']) => {
+          end.resolve(stored())
+        },
+      ],
+      [
+        'failure',
+        (end: Awaited<ReturnType<typeof counting>>['finish']) => {
+          end.reject(offline())
+        },
+      ],
+    ])('counts again after a change, and drops the %s asked before it', async (_, end) => {
+      const { wrapper, finish, fetchIt, setIt, find } = await counting()
+      const changed = { ...opnsense, days: 60, effective_days: 60 }
+      setIt.mockResolvedValue(changed)
+      fetchIt.mockResolvedValue(stored([changed, wazuh, ntopng]))
+
+      await wrapper.findAll('[data-test="retention-change"]')[0]?.trigger('click')
+      await flushPromises()
+      wrapper.findComponent(RetentionDialog).vm.$emit('save', 60)
+      await flushPromises()
+      end(finish)
+      await flushPromises()
+
+      expect(fetchIt).toHaveBeenCalledTimes(3)
+      expect(find('retention-kept').text()).toBe('Kept for 60 days')
+      expect(find('retention-count-error').exists()).toBe(false)
+      expect(find('retention-error').exists()).toBe(false)
+    })
+
+    it('drops a list asked for before a newer one', async () => {
+      let late: (storage: storageApi.Storage) => void = () => undefined
+      const fetchIt = vi
+        .spyOn(storageApi, 'fetchStorage')
+        .mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+        .mockResolvedValue(stored([{ ...opnsense, count: 5 }]))
+      const { wrapper } = await mountWithPlugins(RetentionCard, {
+        signedIn: 'admin',
+        props: { kind: 'events' },
+      })
+
+      await wrapper.find('[data-test="events-refresh"]').trigger('click')
+      await flushPromises()
+      late(uncounted())
+      await flushPromises()
+
+      expect(fetchIt).toHaveBeenCalledTimes(3)
+      expect(wrapper.find('[data-test="retention-holds"]').text()).toMatch(/^5 events/)
+    })
+  })
+
   describe('when it cannot load', () => {
     it('says so, and tries again on request', async () => {
       const { find, fetchIt, wrapper } = await open('events', offline())
@@ -239,7 +365,8 @@ describe('RetentionCard', () => {
       await find('events-refresh').trigger('click')
       await flushPromises()
 
-      expect(fetchIt).toHaveBeenCalledTimes(2)
+      // Without the counts once, the first time, and with them both times.
+      expect(fetchIt).toHaveBeenCalledTimes(3)
       expect(rows()).toHaveLength(1)
       expect(rows()[0]?.find('[data-test="retention-holds"]').text()).toMatch(/^5 events/)
     })

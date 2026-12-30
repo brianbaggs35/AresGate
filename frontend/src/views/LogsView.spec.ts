@@ -15,6 +15,11 @@ function some() {
   return logEvents(3)
 }
 
+interface Finish {
+  resolve: (page: api.LogPage) => void
+  reject: (reason: Error) => void
+}
+
 interface Options {
   route?: string
   answer?: api.LogPage | Error
@@ -71,12 +76,11 @@ describe('LogsView', () => {
     it('asks for the newest events, with the search from the address and the time zone', async () => {
       const { fetchLogs } = await open({ route: '/logs?q=kind%3Aalert' })
 
-      expect(fetchLogs).toHaveBeenCalledTimes(1)
-      expect(lastQuery(fetchLogs)).toEqual({
-        q: 'kind:alert',
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        limit: 100,
-      })
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+      expect(fetchLogs.mock.calls.map(([query]) => query)).toEqual([
+        { q: 'kind:alert', tz, limit: 100, summary: false },
+        { q: 'kind:alert', tz, limit: 1 },
+      ])
     })
 
     it('shows a skeleton until the first answer arrives', async () => {
@@ -381,13 +385,159 @@ describe('LogsView', () => {
     })
   })
 
+  describe('how the events are spread', () => {
+    /** An answer with the events, and one with how they are spread, which are asked for apart. */
+    function apart(spreading: () => Promise<api.LogPage>) {
+      return (query?: api.LogQuery) =>
+        query?.limit === 1 ? spreading() : Promise.resolve(logPage(some(), { summary: null }))
+    }
+
+    /** What a summary is like when there were more matches than are counted. */
+    function newest(matched: number) {
+      const page = logPage(some())
+      return {
+        ...page,
+        summary: page.summary && { ...page.summary, matched, partial: true },
+      }
+    }
+
+    it('shows the events without waiting for it, and a placeholder where it will be', async () => {
+      vi.spyOn(api, 'fetchLogs').mockImplementation(apart(() => new Promise(() => undefined)))
+      const { wrapper } = await mountWithPlugins(LogsView, { signedIn: 'admin', width: 1280 })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="log-table"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="volume-loading"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="volume-card"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="matched"]').exists()).toBe(false)
+    })
+
+    it('says so when it could not be had, and keeps the events', async () => {
+      vi.spyOn(api, 'fetchLogs').mockImplementation(apart(() => Promise.reject(offline())))
+      const { wrapper } = await mountWithPlugins(LogsView, { signedIn: 'admin', width: 1280 })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="summary-error"]').text()).toContain("Can't reach AresGate.")
+      expect(wrapper.find('[data-test="log-table"]').exists()).toBe(true)
+    })
+
+    it('says when only the newest matches were counted, and counts them all when asked', async () => {
+      const { fetchLogs, find, text, choose } = await open({ answer: newest(50_000) })
+      expect(text('matched')).toBe('50,000+ events')
+      expect(text('partial')).toContain('newest 50,000 matches')
+      expect(text('volume-card')).toContain('50,000+')
+
+      const all = logPage(some())
+      fetchLogs.mockResolvedValue({
+        ...all,
+        summary: all.summary && { ...all.summary, matched: 6_000_000 },
+      })
+      await choose(() => find('count-all').trigger('click'))
+
+      expect(lastQuery(fetchLogs)).toMatchObject({ limit: 1, exact: true })
+      expect(text('matched')).toBe('6,000,000 events')
+      expect(find('partial').exists()).toBe(false)
+    })
+
+    it('does not put the newest ones back over a count of everything', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      const { fetchLogs, find, choose } = await open({ answer: newest(50_000) })
+      fetchLogs.mockResolvedValue(newest(70_000))
+      await choose(() => find('count-all').trigger('click'))
+      fetchLogs.mockClear()
+
+      vi.advanceTimersByTime(30_000)
+      await flushPromises()
+
+      expect(fetchLogs.mock.calls.filter(([query]) => query?.limit === 1)).toHaveLength(0)
+    })
+
+    it('keeps the newest counts, and says why, when counting everything fails', async () => {
+      const { fetchLogs, find, text, choose } = await open({ answer: newest(50_000) })
+      fetchLogs.mockRejectedValue(offline())
+
+      await choose(() => find('count-all').trigger('click'))
+
+      expect(text('count-error')).toContain("Can't reach AresGate.")
+      expect(text('matched')).toBe('50,000+ events')
+    })
+
+    it.each([
+      [
+        'answer',
+        (finish: Finish) => {
+          finish.resolve(logPage(logEvents(9)))
+        },
+      ],
+      [
+        'failure',
+        (finish: Finish) => {
+          finish.reject(offline())
+        },
+      ],
+    ])('ignores the %s of a summary for a search no longer made', async (_, end) => {
+      let finish = {} as Finish
+      let calls = 0
+      vi.spyOn(api, 'fetchLogs').mockImplementation(
+        apart(() =>
+          calls++ === 0
+            ? new Promise((resolve, reject) => (finish = { resolve, reject }))
+            : Promise.resolve(logPage(some())),
+        ),
+      )
+      const { wrapper, router } = await mountWithPlugins(LogsView, {
+        signedIn: 'admin',
+        width: 1280,
+      })
+      await router.replace('/logs?q=ssh')
+      await flushPromises()
+
+      end(finish)
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="matched"]').text()).toBe('3 events')
+      expect(wrapper.find('[data-test="summary-error"]').exists()).toBe(false)
+    })
+
+    it.each([
+      [
+        'answers',
+        (finish: Finish) => {
+          finish.resolve(newest(123_456))
+        },
+      ],
+      [
+        'fails',
+        (finish: Finish) => {
+          finish.reject(offline())
+        },
+      ],
+    ])('ignores a count that %s after the search changed', async (_, end) => {
+      const { fetchLogs, find, text, choose } = await open({ answer: newest(50_000) })
+      let finish = {} as Finish
+      fetchLogs.mockReturnValueOnce(
+        new Promise((resolve, reject) => (finish = { resolve, reject })),
+      )
+      await find('count-all').trigger('click')
+      fetchLogs.mockResolvedValue(logPage(some()))
+      await choose(() => find('facet-kind:firewall').trigger('click'))
+
+      end(finish)
+      await flushPromises()
+
+      expect(text('matched')).toBe('3 events')
+      expect(find('count-error').exists()).toBe(false)
+    })
+  })
+
   describe('refreshing', () => {
     it('asks again when told to', async () => {
       const { find, fetchLogs, choose } = await open()
 
       await choose(() => find('refresh').trigger('click'))
 
-      expect(fetchLogs).toHaveBeenCalledTimes(2)
+      // The events and how they are spread, both times.
+      expect(fetchLogs).toHaveBeenCalledTimes(4)
     })
 
     it('ignores the answer to a search that is no longer the one made', async () => {

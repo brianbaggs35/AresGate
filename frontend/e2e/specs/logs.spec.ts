@@ -112,6 +112,55 @@ test.describe('logs', () => {
     await expect(logs.open(FIREWALL)).toContainText('OPNsense')
   })
 
+  test('count the newest matches by themselves, and every match when asked', async ({
+    page,
+    harness,
+    logs,
+  }) => {
+    test.slow()
+    // More than the page counts unasked: 101 runs of 500 events.
+    await harness.createEvents(
+      Array.from({ length: 101 }, (_, run) => ({
+        summary: `Blocked run ${run}`,
+        seconds_ago: 60 + run * 600,
+        repeat: 500,
+        every_seconds: 1,
+      })),
+    )
+    await logs.goto()
+
+    await expect(logs.matched).toHaveText('50,000+ events')
+    await expect(logs.partial).toContainText('newest 50,000 matches')
+
+    const everything = /\/api\/logs\?.*exact=true/
+    await page.route(everything, (route) => route.abort())
+    await logs.countAll.click()
+    await expect(logs.countError).toBeVisible()
+    await expect(logs.matched).toHaveText('50,000+ events')
+
+    await page.unroute(everything)
+    await logs.countAll.click()
+
+    await expect(logs.matched).toHaveText('50,500 events')
+    await expect(logs.partial).toBeHidden()
+    await expect(logs.countError).toBeHidden()
+  })
+
+  test('are listed though how they are spread could not be had', async ({
+    page,
+    harness,
+    logs,
+  }) => {
+    await harness.createEvents(SOME)
+    await page.route(/\/api\/logs\?.*limit=1$/, (route) => route.abort())
+
+    await logs.goto()
+
+    await expect(logs.events).toHaveCount(4)
+    await expect(logs.summaryError).toBeVisible()
+    await expect(logs.volume).toBeHidden()
+  })
+
   test('spread across the severities, the integrations and the kinds, with a tap to narrow', async ({
     harness,
     logs,

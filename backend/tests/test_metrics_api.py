@@ -95,6 +95,40 @@ def test_it_says_how_many_samples_there_are_and_how_old_the_oldest_is(
     assert source(client, "ntopng")["samples"] == 0
 
 
+def test_it_can_say_how_old_the_oldest_is_without_counting(
+    client: TestClient, csrf_token: str, session: Session, settings: Settings
+) -> None:
+    now = utcnow()
+    oldest = now - timedelta(days=4)
+    record(
+        session,
+        settings,
+        [new_sample(sampled_at=oldest), new_sample(sampled_at=now)],
+        now,
+    )
+    session.commit()
+
+    answer = client.get(BASE, params={"counts": False}).json()
+    found = {item["source"]: item for item in answer["sources"]}
+
+    assert found["opnsense"]["samples"] is None
+    assert found["opnsense"]["oldest_at"] == oldest.isoformat().replace("+00:00", "Z")
+    assert found["ntopng"]["samples"] is None
+    assert found["ntopng"]["oldest_at"] is None
+
+
+def test_a_change_counts_what_its_own_integration_keeps(
+    client: TestClient, csrf_token: str, session: Session, settings: Settings
+) -> None:
+    now = utcnow()
+    record(session, settings, [new_sample(sampled_at=now)], now)
+    session.commit()
+
+    response = client.put(f"{BASE}/opnsense", json={"days": 90}, headers=headers(csrf_token))
+
+    assert response.json()["samples"] == 1
+
+
 def test_how_long_samples_are_kept_can_be_set_for_an_integration(
     client: TestClient, csrf_token: str, session: Session
 ) -> None:

@@ -18,6 +18,7 @@ __all__ = [
     "Retention",
     "Stored",
     "load",
+    "oldest",
     "purge_expired",
     "set_days",
     "stored",
@@ -43,4 +44,5 @@ _METRICS = Retained(
 load = _METRICS.load
 set_days = _METRICS.set_days
 stored = _METRICS.stored
+oldest = _METRICS.oldest
 purge_expired = _METRICS.purge_expired

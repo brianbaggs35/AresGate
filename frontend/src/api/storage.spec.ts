@@ -38,6 +38,19 @@ describe('storage', () => {
     expect(storage.sources[0]).not.toHaveProperty('samples')
   })
 
+  it('can leave the counting out, which answers at once', async () => {
+    const get = vi.spyOn(client, 'apiGet').mockResolvedValue({
+      default_days: 30,
+      sources: [{ ...opnsense, events: null }],
+    })
+
+    await expect(fetchStorage('events', { counts: false })).resolves.toEqual({
+      default_days: 30,
+      sources: [{ ...opnsense, count: null }],
+    })
+    expect(get).toHaveBeenCalledWith('/events/storage?counts=false')
+  })
+
   it('sets how long an integration keeps its events, with the sign-in token', async () => {
     const put = vi.spyOn(client, 'apiPut').mockResolvedValue({ ...opnsense, events: 7 })
 

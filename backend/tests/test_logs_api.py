@@ -126,6 +126,7 @@ class TestListing:
         assert body["terms"] == []
         assert body["summary"] == {
             "matched": 0,
+            "partial": False,
             "capped": False,
             "facets": {
                 "severity": {"info": 0, "low": 0, "medium": 0, "high": 0, "critical": 0},
@@ -339,6 +340,38 @@ class TestTheSameAlertFromTwoPrograms:
 
         assert first["also_reported_by"] == ["Wazuh", "ntopng"]
 
+    def test_twins_are_found_for_events_that_are_far_apart_on_one_page(
+        self, client: TestClient, csrf_token: str, session: Session, settings: Settings
+    ) -> None:
+        self.twins(session, settings)
+        days_ago = NOW - timedelta(days=3)
+        store(
+            session,
+            settings,
+            *(
+                new_event(
+                    source=source,
+                    connection="api",
+                    occurred_at=days_ago + timedelta(seconds=seconds),
+                    identity=(source, "old"),
+                    src_address=ATTACKER,
+                    dst_address=DEVICE,
+                    dst_port=23,
+                    protocol="tcp",
+                    summary="ET TELNET",
+                )
+                for source, seconds in (("opnsense", 0), ("wazuh", 5))
+            ),
+        )
+
+        reported = {
+            (item["dst_port"], item["source"]): item["also_reported_by"]
+            for item in listed(client)["items"]
+        }
+
+        assert reported[(22, "opnsense")] == ["Wazuh", "ntopng"]
+        assert reported[(23, "opnsense")] == ["Wazuh"]
+
 
 class TestSearching:
     def test_a_search_narrows_the_list_and_says_how_it_was_understood(
@@ -439,7 +472,7 @@ class TestSearching:
 
 
 class TestSummary:
-    def test_the_counts_are_of_everything_found_and_only_the_chart_of_the_newest(
+    def test_only_the_newest_events_are_counted_and_it_says_there_are_more(
         self,
         client: TestClient,
         csrf_token: str,
@@ -452,13 +485,31 @@ class TestSummary:
 
         summary = listed(client)["summary"]
 
+        assert summary["partial"] is True
         assert summary["capped"] is True
-        assert summary["matched"] == 4
-        assert sum(summary["facets"]["severity"].values()) == 4
-        assert sum(item["count"] for item in summary["facets"]["sources"]) == 4
+        assert summary["matched"] == 2
+        assert sum(summary["facets"]["severity"].values()) == 2
+        assert sum(item["count"] for item in summary["facets"]["sources"]) == 2
         assert sum(sum(bar) for bar in summary["volume"]["counts"]) == 2
 
-    def test_choosing_a_choice_finds_exactly_the_number_it_showed(
+    def test_a_window_that_holds_every_match_is_not_partial(
+        self,
+        client: TestClient,
+        csrf_token: str,
+        session: Session,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        make(session, settings)
+        monkeypatch.setattr(queries, "SUMMARY_WINDOW", 4)
+
+        summary = listed(client)["summary"]
+
+        assert summary["partial"] is False
+        assert summary["capped"] is False
+        assert summary["matched"] == 4
+
+    def test_every_match_is_counted_when_asked_and_only_the_chart_is_of_the_newest(
         self,
         client: TestClient,
         csrf_token: str,
@@ -468,12 +519,56 @@ class TestSummary:
     ) -> None:
         make(session, settings)
         monkeypatch.setattr(queries, "SUMMARY_WINDOW", 2)
-        shown = {
-            item["key"]: item["count"] for item in listed(client)["summary"]["facets"]["sources"]
-        }
 
-        for key, count in shown.items():
-            assert listed(client, q=f"source:{key}")["summary"]["matched"] == count
+        summary = listed(client, exact=True)["summary"]
+
+        assert summary["partial"] is False
+        assert summary["capped"] is True
+        assert summary["matched"] == 4
+        assert sum(summary["facets"]["severity"].values()) == 4
+        assert sum(item["count"] for item in summary["facets"]["sources"]) == 4
+        assert sum(sum(bar) for bar in summary["volume"]["counts"]) == 2
+
+    def test_choosing_a_choice_finds_exactly_the_number_an_exact_count_showed(
+        self,
+        client: TestClient,
+        csrf_token: str,
+        session: Session,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        make(session, settings)
+        monkeypatch.setattr(queries, "SUMMARY_WINDOW", 2)
+        facets = listed(client, exact=True)["summary"]["facets"]
+
+        for item in facets["sources"]:
+            found = listed(client, q=f"source:{item['key']}", exact=True)["summary"]
+            assert found["matched"] == item["count"]
+
+    @pytest.mark.parametrize(("exact", "limit_ms"), [(False, 5000), (True, 55_000)])
+    def test_the_counting_is_given_a_time_of_its_own(
+        self,
+        client: TestClient,
+        csrf_token: str,
+        session: Session,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+        exact: bool,
+        limit_ms: int,
+    ) -> None:
+        make(session, settings)
+        seen: list[str] = []
+        count = queries.summary
+
+        def watched(db: Session, **options: Any) -> queries.Summary:
+            seen.append(db.scalar(select(func.current_setting("statement_timeout"))) or "")
+            return count(db, **options)
+
+        monkeypatch.setattr(queries, "summary", watched)
+
+        listed(client, exact=exact)
+
+        assert seen == [f"{limit_ms // 1000}s"]
 
     def test_the_volume_is_counted_in_bars_of_a_width_that_fits_the_time(
         self, client: TestClient, csrf_token: str, session: Session, settings: Settings
