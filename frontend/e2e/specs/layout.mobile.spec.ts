@@ -1209,4 +1209,14 @@ test.describe('layout on a phone', () => {
     const button = await signIns.endButtons.boundingBox()
     expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0)
   })
+
+  test('reads the question over a group of choices whole', async ({ page }) => {
+    await page.goto('/settings/agents')
+    const question = page.locator('[data-test="agent-cleanup"] > .v-input__control > .v-label')
+    await expect(question).toBeVisible()
+
+    const hidden = await question.evaluate((label) => label.scrollWidth - label.clientWidth)
+
+    expect(hidden).toBeLessThanOrEqual(0)
+  })
 })

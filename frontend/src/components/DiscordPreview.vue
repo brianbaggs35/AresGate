@@ -176,13 +176,4 @@ const titleId = useId()
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 </style>

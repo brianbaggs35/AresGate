@@ -456,6 +456,11 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
   gap: 0.75rem;
 }
 
+/* A button beside the fields sits level with the middle of them. */
+.devices__filters > .v-btn {
+  align-self: center;
+}
+
 /* One column, and more of them where the page has the room (see `AppPage`). */
 .devices__list {
   display: grid;
@@ -475,14 +480,5 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
 
 .devices__more p {
   margin: 0;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 </style>

@@ -107,16 +107,4 @@ const rail = computed(() => (store.width ? store.width === 'rail' : display.sm.v
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 </style>

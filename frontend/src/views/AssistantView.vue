@@ -627,11 +627,13 @@ function showCall(call: number) {
   min-width: 0;
 }
 
-.assistant__hint {
+/* Named under its parent, so that the rule taking the margins off the paragraphs there doesn't
+   take this one's too, and leave it against the box it is about. */
+.assistant__main .assistant__hint {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  margin: 0.25rem 1rem 0;
+  margin: 0.5rem 1rem 0;
 }
 
 .assistant__count {

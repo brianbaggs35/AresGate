@@ -103,15 +103,6 @@ const sentence = computed(() => (props.preview ? changeSentence(props.preview) :
 </template>
 
 <style scoped>
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .effect__sentence {
   display: block;
   margin: 0 0 1rem;
