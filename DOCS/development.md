@@ -5,7 +5,7 @@
 - Docker with Compose, and `make`.
 - [uv](https://docs.astral.sh/uv/) for the Python side. It installs the Python version in
   `.python-version`.
-- Node.js 24 (22.18 or newer works) for the web app.
+- Node.js 26 (22.18 or newer works) for the web app.
 
 ```sh
 make install     # Python and Node dependencies, and the browser for the Playwright tests

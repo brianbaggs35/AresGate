@@ -16,7 +16,7 @@ const WAITING = feed({ id: 2, native_name: 'igc2' })
 const ALSO = feed({ id: 3, native_name: 'igc3', integration_name: 'ntopng', label: 'LAN (eth3)' })
 const ASIDE = feed({ id: 4, native_name: 'lo0', ignored: true })
 
-const FULL: Listing = listing({
+const FULL = listing({
   interfaces: [INTERNET],
   unplaced: [WAITING, ALSO],
   ignored: [ASIDE],
