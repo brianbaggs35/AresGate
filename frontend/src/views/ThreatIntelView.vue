@@ -27,7 +27,7 @@ import { TYPES, providersFor, typeOf, type TypeKey } from '@/threatIntel'
  * of them, which stays readable whether or not a service is connected now. A service is searched
  * once its connection has been tested. Until then the tab says which services answer there and
  * need connecting, with a way to the Integrations page, and nothing else in AresGate waits for
- * them. The CVE tab lists what NVD says of the CVEs that incidents name, and the Devices tab what
+ * them. The CVE tab lists what NVD says of the CVEs that incidents name or Wazuh found, and the Devices tab what
  * Fingerbank made of each device; both are asked in the background, so they are read, not
  * searched. Above the tabs is what the owner has ruled safe or suspicious, which holds whichever
  * service is asked, and needs no service either.

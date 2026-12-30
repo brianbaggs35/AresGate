@@ -32,6 +32,12 @@ Every release's notes are here, newest first. The format follows
   over a group of choices is read whole on a phone.
 - **Words meant for screen readers no longer show on the page.** They appeared as stray text on the
   Logs, Incidents and agent setup screens, among others.
+- **The Domains and Web addresses tabs of Threat intelligence fill up.** New internet addresses
+  never stopped arriving, so names were never reached. Addresses, domains, web addresses and
+  out-of-date answers now take turns, and domains also come from ntopng's alerts and its
+  suspicious flows. An answer is checked again while its subject is still being seen.
+- **The CVEs tab lists what is on your machines.** NVD is now also asked about the CVEs Wazuh's
+  vulnerability detector finds, the most serious first, not only those an incident names.
 
 ## 0.2.6
 

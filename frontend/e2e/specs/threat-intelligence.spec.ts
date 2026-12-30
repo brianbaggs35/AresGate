@@ -400,6 +400,14 @@ test.describe('threat intelligence page', () => {
     await shell.goTo('threat-intelligence')
 
     await expect(page.locator('[data-test="known-empty"]')).toContainText('Nothing is kept yet')
+    await page.getByRole('tab', { name: 'Domains' }).click()
+    await expect(page.locator('[data-test="known-empty"]')).toContainText(
+      'in the connections ntopng finds suspicious',
+    )
+    await page.getByRole('tab', { name: 'CVEs' }).click()
+    await expect(page.getByTestId('cves-empty')).toContainText(
+      'or Wazuh finds one in the software on a machine',
+    )
   })
 
   test("says when VirusTotal's daily limit holds searches, and that this is not a failure", async ({

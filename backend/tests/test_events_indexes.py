@@ -13,7 +13,11 @@ from app.partitions import EVENTS, Partition
 from tests.helpers import new_event
 
 NOW = datetime(2026, 10, 26, 18, 20, tzinfo=UTC)
-PARTIAL = ("ix_events_alert_occurred_at", "ix_events_block_occurred_at")
+PARTIAL = (
+    "ix_events_alert_occurred_at",
+    "ix_events_block_occurred_at",
+    "ix_events_vulnerability_signature",
+)
 
 
 def partial_indexes(session: Session, table: str) -> dict[str, str]:
@@ -34,7 +38,7 @@ def plan_of(session: Session, query: ClauseElement) -> str:
 
 
 class TestThePartialIndexes:
-    def test_the_events_have_an_index_of_the_alerts_and_one_of_the_refused_connections(
+    def test_the_events_have_an_index_of_the_alerts_the_refused_connections_and_the_flaws(
         self, session: Session
     ) -> None:
         found = partial_indexes(session, "events")
@@ -43,6 +47,7 @@ class TestThePartialIndexes:
         assert "WHERE ((kind)::text = 'alert'::text)" in found["ix_events_alert_occurred_at"]
         assert "(kind)::text = 'firewall'::text" in found["ix_events_block_occurred_at"]
         assert "severity >= 1" in found["ix_events_block_occurred_at"]
+        assert "(kind)::text = 'vulnerability'::text" in found["ix_events_vulnerability_signature"]
 
     def test_a_week_made_later_has_them_too(self, session: Session) -> None:
         week = Partition("events", datetime(2026, 12, 28, tzinfo=UTC))
@@ -50,7 +55,8 @@ class TestThePartialIndexes:
 
         found = partial_indexes(session, week.name)
 
-        assert len(found) == 2
+        assert len(found) == 3
+        assert any("signature_severity_occurred_at" in name for name in found)
         assert any("occurred_at_source_severity" in name for name in found)
         assert any("occurred_at_src_address_dst" in name for name in found)
 

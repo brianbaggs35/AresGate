@@ -1,12 +1,14 @@
 """Which CVE is asked about next, and what is kept of NVD's answers."""
 
 from datetime import date, timedelta
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import NvdCve
+from app.models import Event, NvdCve
 from app.nvd import lookup, queue, store
+from app.partitions import EVENTS
 from tests.nvd_support import NOW, incident_naming, kept
 
 LOG4SHELL = "CVE-2021-44228"
@@ -164,3 +166,63 @@ def test_a_cve_that_is_to_be_left_alone_is_passed_over(session: Session) -> None
 
     assert queue.next_wanted(session, NOW, skip=frozenset({LOG4SHELL})) == BLUEKEEP
     assert queue.next_wanted(session, NOW, skip=frozenset({LOG4SHELL, BLUEKEEP})) is None
+
+
+# -- what Wazuh found on the machines
+
+
+def found_on_a_machine(
+    session: Session,
+    signature: str | None,
+    *,
+    severity: int = 2,
+    age: timedelta = timedelta(hours=1),
+    kind: str = "vulnerability",
+) -> None:
+    EVENTS.ensure(session, {EVENTS.containing(NOW - age)})
+    session.add(
+        Event(
+            source="wazuh",
+            connection="indexer",
+            kind=kind,
+            severity=severity,
+            occurred_at=NOW - age,
+            summary="A flaw",
+            signature=signature,
+            fingerprint=uuid4().hex,
+        )
+    )
+    session.commit()
+
+
+def test_the_flaws_found_are_listed_the_most_serious_first_and_each_once(session: Session) -> None:
+    found_on_a_machine(session, HEARTBLEED, severity=2)
+    found_on_a_machine(session, LOG4SHELL, severity=4, age=timedelta(days=2))
+    found_on_a_machine(session, BLUEKEEP, severity=2, age=timedelta(minutes=1))
+    found_on_a_machine(session, HEARTBLEED, severity=1)
+    found_on_a_machine(session, "GHSA-jfh8-c2jp-5v3q", severity=4)
+    found_on_a_machine(session, None, severity=4)
+    found_on_a_machine(session, "CVE-2000-0001", kind="alert")
+
+    assert queue.found(session) == [LOG4SHELL, BLUEKEEP, HEARTBLEED]
+
+
+def test_a_flaw_found_is_asked_about_after_the_cves_incidents_name(session: Session) -> None:
+    found_on_a_machine(session, LOG4SHELL, severity=4)
+    incident_naming(session, f"An exploit of {BLUEKEEP}")
+
+    assert queue.next_wanted(session, NOW) == BLUEKEEP
+
+    kept(session, BLUEKEEP)
+    assert queue.next_wanted(session, NOW) == LOG4SHELL
+
+
+def test_a_flaw_never_asked_about_comes_before_one_whose_answer_is_old(session: Session) -> None:
+    found_on_a_machine(session, LOG4SHELL, severity=4)
+    found_on_a_machine(session, BLUEKEEP, severity=2)
+    kept(session, LOG4SHELL, checked=timedelta(days=30))
+
+    assert queue.next_wanted(session, NOW) == BLUEKEEP
+
+    kept(session, BLUEKEEP)
+    assert queue.next_wanted(session, NOW) == LOG4SHELL

@@ -4,7 +4,8 @@ and within that service's limits. It runs in the worker, beside the collectors. 
 nothing until its connection has been tested and has worked, and nothing while the service's own
 limit holds. Each
 service is asked for what it has not answered yet, so a subject is asked of each of them once, and
-again only when its kept answer is no longer fresh.
+again only when its kept answer is no longer fresh. New subjects and out-of-date answers take turns
+(see ``candidates``).
 """
 
 import asyncio
@@ -103,11 +104,11 @@ CONNECTION = VIRUSTOTAL.connection
 
 
 def _start(
-    new_session: Callable[[], Session], settings: Settings, feed: Feed
+    new_session: Callable[[], Session], settings: Settings, feed: Feed, turns: dict[str, str]
 ) -> tuple[Target, Subject, int] | None:
-    """Picks the address to ask the service about, and keeps that a request is about to be made if
-    the limits allow one now. Returns the connection to ask with, what is asked about and the
-    lookup's id."""
+    """Picks what to ask the service about, and keeps that a request is about to be made if the
+    limits allow one now. Returns the connection to ask with, what is asked about and the lookup's
+    id."""
     with new_session() as db:
         now = utcnow()
         store.prune(db, feed.provider, now)
@@ -115,22 +116,32 @@ def _start(
         if row is None or row.last_success_at is None:
             db.commit()
             return None
-        if budget.paused(db, feed.provider, now) is not None:
+        # Looking for what to ask about reads many rows, so it waits until a lookup may go.
+        level = feed.level_of(row.options)
+        if budget.paused(db, feed.provider, now) is not None or budget.wait_for(
+            db, feed.provider, level, now, background=True
+        ):
             db.commit()
             return None
-        subject = candidates.next_subject(
-            db, feed.provider, now, ipv4_only=feed.ipv4_only, kinds=feed.kinds
+        found = candidates.next_turn(
+            db,
+            feed.provider,
+            now,
+            ipv4_only=feed.ipv4_only,
+            kinds=feed.kinds,
+            after=turns.get(feed.provider),
         )
-        if subject is None:
+        if found is None:
             db.commit()
             return None
+        subject = found.subject
         try:
             target = service.load_target(db, settings, feed.definition, feed.connection, row)
             address, name = subject.recorded()
             lookup_id = budget.reserve(
                 db,
                 feed.provider,
-                feed.level_of(row.options),
+                level,
                 now,
                 background=True,
                 kind=subject.kind,
@@ -141,6 +152,7 @@ def _start(
             db.commit()
             return None
         db.commit()
+        turns[feed.provider] = found.whose
         return target, subject, lookup_id
 
 
@@ -165,10 +177,13 @@ async def lookup_once(
     settings: Settings,
     recorder: Recorder,
     feed: Feed = VIRUSTOTAL,
+    turns: dict[str, str] | None = None,
 ) -> bool:
-    """Asks the service about one address if the limits allow it, and keeps what came back. Returns
-    whether a lookup was made."""
-    started = await asyncio.to_thread(_start, new_session, settings, feed)
+    """Asks the service about one subject if the limits allow it, and keeps what came back.
+    ``turns`` holds whose turn each service's last lookup was, and is updated. Returns whether a
+    lookup was made."""
+    turns = {} if turns is None else turns
+    started = await asyncio.to_thread(_start, new_session, settings, feed, turns)
     if started is None:
         return False
     target, subject, lookup_id = started
@@ -192,11 +207,12 @@ async def run(
     """Asks, waits, and asks again until cancelled. A failure is logged and tried again next time,
     because it must never stop the worker, and one service's failure doesn't hold up the other.
     When collecting is off nothing is asked."""
+    turns: dict[str, str] = {}
     while True:
         if enabled:
             for feed in FEEDS:
                 try:
-                    await lookup_once(new_session, settings, recorder, feed)
+                    await lookup_once(new_session, settings, recorder, feed, turns)
                 except Exception:
                     logger.exception("Couldn't ask %s about an address", feed.name)
         await asyncio.sleep(interval.total_seconds())

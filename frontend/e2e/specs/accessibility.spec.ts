@@ -515,6 +515,8 @@ for (const theme of ['light', 'dark'] as const) {
 
       await dialog.getByTestId('ruling-done').click()
       await expect(page.getByTestId('ruling-verdict')).toHaveText('Suspicious')
+      // The window fades out, and text caught halfway through looks faint to axe.
+      await expect(dialog).toBeHidden()
 
       await expectAccessible(page)
     })
@@ -811,6 +813,8 @@ for (const theme of ['light', 'dark'] as const) {
 
       await assistant.calls.last().click()
       await expect(assistant.callDialog).toBeVisible()
+      // What was sent is read once the window is open: check the request, not its placeholder.
+      await expect(page.getByTestId('call-prompt')).toBeVisible()
       await expectAccessible(page)
     })
 

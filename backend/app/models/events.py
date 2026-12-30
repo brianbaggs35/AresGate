@@ -72,6 +72,14 @@ class Event(Base):
             postgresql_include=["src_address", "dst_address", "dst_port"],
             postgresql_where=text("kind = 'firewall' AND severity >= 1"),
         ),
+        # The flaws found on the machines, which the NVD lookups list every few seconds: there are
+        # few of them among all the events Wazuh sends.
+        Index(
+            "ix_events_vulnerability_signature",
+            "signature",
+            postgresql_include=["severity", "occurred_at"],
+            postgresql_where=text("kind = 'vulnerability'"),
+        ),
         {"postgresql_partition_by": "RANGE (occurred_at)"},
     )
 
