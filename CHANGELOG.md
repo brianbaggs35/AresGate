@@ -9,6 +9,13 @@ Every release's notes are here, newest first. The format follows
 ### Changed
 
 - The version is 0.2.7.
+- Python and npm packages, Node.js (now 26, the long-term support release), and the tools CI runs
+  (Trivy, hadolint, ShellCheck, zizmor) are at their newest releases. TypeScript stays on 6.0.3.
+
+### Fixed
+
+- **`npm ci` works on Node 22 again.** Sass had moved to 2.x, which Vite does not accept; it is back
+  on the newest 1.x.
 
 ## 0.2.6
 

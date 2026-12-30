@@ -28,6 +28,9 @@ updates:
       # typescript-eslint does not support TypeScript 7 yet, so TypeScript stays on 6.x.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # Vite only accepts Sass 1.x, so a major bump would stop `npm ci` working on Node 22.
+      - dependency-name: sass-embedded
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /

@@ -145,7 +145,7 @@ describe('preloadFont', () => {
 
   it.each([
     ['the build has no Latin font', context('static/inter-greek-wght-normal-A.woff2')],
-    ['the page is not built', {} as never],
+    ['the page is not built', {} as IndexHtmlTransformContext],
   ])('adds nothing when %s', (_name, given) => {
     const plugin = preloadFont()
     resolved(plugin, {})

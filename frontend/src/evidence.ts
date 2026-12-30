@@ -13,7 +13,6 @@ import {
 import type { IconProps } from 'vuetify'
 
 import type {
-  Confirmation,
   Conversation,
   Evidence,
   FlowEnd,
@@ -136,7 +135,7 @@ export function reportsOf(occurrence: Occurrence): Report[] {
       name: occurrence.signal.source_name,
       evidence: occurrence.evidence,
     },
-    ...occurrence.confirmations.map(({ source, source_name: name, evidence }: Confirmation) => ({
+    ...occurrence.confirmations.map(({ source, source_name: name, evidence }) => ({
       source,
       name,
       evidence,

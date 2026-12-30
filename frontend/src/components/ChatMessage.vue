@@ -2,7 +2,7 @@
 import { Eye, Link2, RotateCcw, Search } from '@lucide/vue'
 import { computed } from 'vue'
 
-import type { ChatCite, ChatMessage } from '@/api/aiChat'
+import type { ChatMessage } from '@/api/aiChat'
 import { BATCH_TOOL, blocks, citeRoute } from '@/chat'
 import AssistantMark from '@/components/AssistantMark.vue'
 import ChatActions from '@/components/ChatActions.vue'
@@ -37,7 +37,7 @@ const fromOwner = computed(() => props.message.role === 'user')
 const parts = computed(() => blocks(props.message.text))
 /** What is cited that has a page to go to. */
 const links = computed(() =>
-  props.message.cites.flatMap((cite: ChatCite) => {
+  props.message.cites.flatMap((cite) => {
     const to = citeRoute(cite)
     return to ? [{ cite, to }] : []
   }),

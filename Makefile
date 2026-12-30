@@ -11,11 +11,11 @@ E2E_PORT := $${ARESGATE_E2E_PORT:-9443}
 BUILD_ARGS := ARESGATE_BUILD_COMMIT="$$(git rev-parse HEAD 2>/dev/null)" ARESGATE_BUILD_TIME="$$(date -u +%Y-%m-%dT%H:%M:%SZ)" ARESGATE_APK_REFRESH="$$(date -u +%Y-%m-%d)"
 BACKEND := cd backend &&
 FRONTEND := cd frontend &&
-HADOLINT_IMAGE := hadolint/hadolint:v2.15.1
-SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
+HADOLINT_IMAGE := hadolint/hadolint:v2.19.0
+SHELLCHECK_IMAGE := koalaman/shellcheck:v0.12.0
 ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
 # Run from its image, pinned by digest, rather than a third-party GitHub Action.
-TRIVY_IMAGE := aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+TRIVY_IMAGE := aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 TRIVY := docker run --rm -v aresgate-trivy-cache:/root/.cache/trivy
 TRIVY_FLAGS := --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
 # pytest runs on a throwaway Postgres, the same image CI tests on. It only listens on this

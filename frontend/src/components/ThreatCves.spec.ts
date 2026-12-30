@@ -6,7 +6,7 @@ import ThreatCves from '@/components/ThreatCves.vue'
 import { flushPromises, mountWithPlugins } from '@/test/mount'
 import { EXPLOITED_CVE, cvePage } from '@/test/threatCatalog'
 
-const NONE: CvePage = cvePage({
+const NONE = cvePage({
   total: 0,
   items: [],
   counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0, exploited: 0 },
