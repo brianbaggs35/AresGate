@@ -62,11 +62,17 @@ function last(fetchDevices: { mock: { calls: unknown[][] } }) {
 }
 
 describe('DevicesView', () => {
-  it('asks for the first page, with every scope and no choices', async () => {
+  it('asks for the first page of your own network, with no choices', async () => {
     const { fetchDevices } = await open()
 
     expect(fetchDevices).toHaveBeenCalledTimes(1)
-    expect(last(fetchDevices)).toEqual({ flagged: false, sort: 'recent', limit: 30, offset: 0 })
+    expect(last(fetchDevices)).toEqual({
+      scope: 'network',
+      flagged: false,
+      sort: 'recent',
+      limit: 30,
+      offset: 0,
+    })
   })
 
   it('shows a skeleton until the first answer arrives', async () => {
@@ -77,22 +83,22 @@ describe('DevicesView', () => {
     expect(wrapper.find('[data-test="device-list"]').exists()).toBe(false)
   })
 
-  it('has a heading, says how many there are and how many are on the Internet', async () => {
+  it('has a heading, says how many are on your network and on the Internet', async () => {
     const { wrapper, addresses } = await open()
 
     expect(wrapper.find('h1').text()).toBe('Devices')
     expect(wrapper.find('[data-test="page-description"]').text()).toBe(
-      '3 devices this week, 2 on the Internet.',
+      '1 device on your network and 2 addresses on the Internet this week.',
     )
     expect(addresses()).toEqual(['192.168.1.20', '52.1.2.3', '8.8.8.8'])
     expect(wrapper.findAllComponents(DeviceCard)).toHaveLength(3)
   })
 
-  it('says "1 device" for one', async () => {
-    const { wrapper } = await open({ answer: devicePage([device()]) })
+  it('says "device" and "address" for one of each', async () => {
+    const { wrapper } = await open({ answer: devicePage([yours(), device()]) })
 
     expect(wrapper.find('[data-test="page-description"]').text()).toBe(
-      '1 device this week, 1 on the Internet.',
+      '1 device on your network and 1 address on the Internet this week.',
     )
   })
 
@@ -116,18 +122,26 @@ describe('DevicesView', () => {
     expect(text('devices-capped')).toContain('the ones seen most recently')
   })
 
-  describe('the scopes', () => {
+  describe('the tabs', () => {
     it('have a button each with how many they would show', async () => {
       const { text } = await open()
 
-      expect(text('count-all')).toBe('3')
-      expect(text('count-yours')).toBe('1')
-      expect(text('count-local')).toBe('0')
+      expect(text('count-network')).toBe('1')
       expect(text('count-outside')).toBe('2')
+      expect(text('count-all')).toBe('3')
+      expect(text('view-network')).toContain('Your network')
+      expect(text('view-outside')).toContain('Internet')
+    })
+
+    it('open on your own network, and say what is under each', async () => {
+      const { wrapper, text } = await open()
+
+      expect(wrapper.findComponent(VBtnToggle).props('modelValue')).toBe('network')
+      expect(text('tab-note')).toContain('Devices at home')
     })
 
     it('narrow the list, and are kept in the address of the page', async () => {
-      const { wrapper, fetchDevices, choose, router } = await open()
+      const { wrapper, fetchDevices, choose, router, text } = await open()
 
       await choose(() => {
         wrapper.findComponent(VBtnToggle).vm.$emit('update:modelValue', 'outside')
@@ -135,16 +149,18 @@ describe('DevicesView', () => {
 
       expect(last(fetchDevices)).toMatchObject({ scope: 'outside', offset: 0 })
       expect(router.currentRoute.value.query).toEqual({ scope: 'outside' })
+      expect(text('tab-note')).toContain('Public addresses')
     })
 
-    it('go back to every scope', async () => {
-      const { wrapper, fetchDevices, choose } = await open({ route: '/devices?scope=yours' })
+    it('can show everything', async () => {
+      const { wrapper, fetchDevices, choose, router } = await open()
 
       await choose(() => {
         wrapper.findComponent(VBtnToggle).vm.$emit('update:modelValue', 'all')
       })
 
       expect(last(fetchDevices).scope).toBeUndefined()
+      expect(router.currentRoute.value.query).toEqual({ scope: 'all' })
     })
 
     it('ignore a button with no value', async () => {
@@ -161,7 +177,45 @@ describe('DevicesView', () => {
       const { fetchDevices, wrapper } = await open({ route: '/devices?scope=local' })
 
       expect(last(fetchDevices).scope).toBe('local')
-      expect(wrapper.findComponent(VBtnToggle).props('modelValue')).toBe('local')
+      expect(wrapper.findComponent(VBtnToggle).props('modelValue')).toBe('network')
+    })
+
+    it('let your network be narrowed to one kind of device, with how many of each', async () => {
+      const { wrapper, fetchDevices, choose, router } = await open()
+
+      expect(select(wrapper, 'Show').props('items')).toEqual([
+        { value: 'network', title: 'All (1)' },
+        { value: 'yours', title: 'Your devices (1)' },
+        { value: 'local', title: 'Other local (0)' },
+      ])
+      await choose(() => {
+        select(wrapper, 'Show').vm.$emit('update:modelValue', 'local')
+      })
+
+      expect(last(fetchDevices).scope).toBe('local')
+      expect(router.currentRoute.value.query).toEqual({ scope: 'local' })
+    })
+
+    it('have no kinds to choose on the Internet', async () => {
+      const { wrapper } = await open({ route: '/devices?scope=outside' })
+
+      expect(select(wrapper, 'Show')).toBeUndefined()
+    })
+
+    it('say the directions from your side on the Internet', async () => {
+      const home = await open()
+      expect(select(home.wrapper, 'Connections').props('items')).toEqual([
+        { value: '', title: 'Any' },
+        { value: 'incoming', title: 'Connected to' },
+        { value: 'outgoing', title: 'Connected out' },
+      ])
+
+      const away = await open({ route: '/devices?scope=outside' })
+      expect(select(away.wrapper, 'Connections').props('items')).toEqual([
+        { value: '', title: 'Any' },
+        { value: 'incoming', title: 'Your devices contacted it' },
+        { value: 'outgoing', title: 'It contacted you' },
+      ])
     })
   })
 
@@ -217,7 +271,7 @@ describe('DevicesView', () => {
       expect(last(fetchDevices).sort).toBe('busiest')
     })
 
-    it('are cleared together, but not the scope or the order', async () => {
+    it('are cleared together, but not the tab or the order', async () => {
       const { find, fetchDevices, choose } = await open({
         route: '/devices?scope=outside&q=tv&flagged=1&sort=address',
       })
@@ -231,6 +285,14 @@ describe('DevicesView', () => {
       })
       expect(last(fetchDevices).q).toBeUndefined()
       expect(find('clear-filters').exists()).toBe(false)
+    })
+
+    it('count the kind of device as a choice, and clear it back to the whole network', async () => {
+      const { find, fetchDevices, choose } = await open({ route: '/devices?scope=yours' })
+
+      await choose(() => find('clear-filters').trigger('click'))
+
+      expect(last(fetchDevices).scope).toBe('network')
     })
   })
 
@@ -257,10 +319,50 @@ describe('DevicesView', () => {
       expect(last(fetchDevices).q).toBeUndefined()
     })
 
-    it('says that nothing is in a scope when the scope is chosen', async () => {
-      const { find } = await open({ route: '/devices?scope=local', answer: none() })
+    /** A page with nothing on screen, though there are some in all. */
+    const elsewhere = (network: number, outside: number) =>
+      devicePage([], {
+        counts: { all: network + outside, network, yours: network, local: 0, outside },
+      })
+
+    it('leads to the Internet when nothing of your own was seen', async () => {
+      const { find, fetchDevices, choose } = await open({ answer: elsewhere(0, 9) })
+
+      expect(find('devices-empty').text()).toContain('Nothing on your own network this week')
+      expect(find('empty-clear').exists()).toBe(false)
+      await choose(() => find('empty-other').trigger('click'))
+
+      expect(last(fetchDevices).scope).toBe('outside')
+    })
+
+    it('leads back to your network when nothing on the Internet was seen', async () => {
+      const { find, fetchDevices, choose } = await open({
+        route: '/devices?scope=outside',
+        answer: elsewhere(2, 0),
+      })
+
+      expect(find('devices-empty').text()).toContain('Nothing on the Internet this week')
+      await choose(() => find('empty-other').trigger('click'))
+
+      expect(last(fetchDevices).scope).toBe('network')
+    })
+
+    it('offers the other side when a search finds nothing on this one', async () => {
+      const { find } = await open({ route: '/devices?q=8.8', answer: elsewhere(0, 1) })
 
       expect(find('devices-empty').text()).toContain('Nothing matches')
+      expect(find('empty-other').text()).toBe('Look on the Internet')
+      expect(find('empty-clear').exists()).toBe(true)
+    })
+
+    it('has no other side to offer under Everything', async () => {
+      const { find } = await open({
+        route: '/devices?scope=all&flagged=1',
+        answer: elsewhere(1, 1),
+      })
+
+      expect(find('devices-empty').text()).toContain('Nothing matches')
+      expect(find('empty-other').exists()).toBe(false)
     })
   })
 

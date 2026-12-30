@@ -105,6 +105,7 @@ export const devicePage = (
   total: items.length,
   counts: {
     all: items.length,
+    network: items.filter((item) => item.scope !== 'outside').length,
     yours: items.filter((item) => item.scope === 'yours').length,
     local: items.filter((item) => item.scope === 'local').length,
     outside: items.filter((item) => item.scope === 'outside').length,

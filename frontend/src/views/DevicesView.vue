@@ -5,7 +5,6 @@ import { useRoute, useRouter } from 'vue-router'
 
 import {
   DEVICE_DIRECTIONS,
-  DEVICE_SCOPES,
   deviceParams,
   fetchDevices,
   type Device,
@@ -21,14 +20,19 @@ import ListToolbar from '@/components/ListToolbar.vue'
 import LoadError from '@/components/LoadError.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import {
+  DEVICE_AREAS,
+  DEVICE_TABS,
   DIRECTION,
+  INTERNET_DIRECTION,
   NO_FILTERS,
   SCOPE,
   SORTS,
+  TAB,
   activeFilters,
   filtersOf,
   queryOf,
   routeQuery,
+  tabOf,
   type Filters,
 } from '@/devices'
 import { formatCount } from '@/format'
@@ -44,8 +48,10 @@ const REFRESH_SECONDS = 30
 /**
  * Every address that took part in a connection your connected programs reported over the last
  * week: your own devices and the ones on the Internet side, with how many connections were made
- * to each and by each, the ports they used, and the incidents they are in. What the list is
- * narrowed to is in the address of the page, so a link or the back button brings it back as it was.
+ * to each and by each, the ports they used, and the incidents they are in. It opens on your own
+ * network, since the Internet side can be thousands of strangers; that has a tab of its own. What
+ * the list is narrowed to is in the address of the page, so a link or the back button brings it
+ * back as it was.
  */
 const session = useSessionStore()
 const route = useRoute()
@@ -127,38 +133,73 @@ watch(filters, () => {
 const page = computed(() => data.value as DevicePage)
 const narrowed = computed(() => activeFilters(filters.value))
 const remaining = computed(() => page.value.total - items.value.length)
+const tab = computed(() => tabOf(filters.value.scope))
+
+const plural = (count: number, one: string, many: string) =>
+  `${formatCount(count)} ${count === 1 ? one : many}`
 
 const description = computed(() => {
   if (!data.value || narrowed.value > 0 || page.value.counts.all === 0) {
     return 'Every address that connected to your network or that your devices connected to.'
   }
-  const { all, outside } = page.value.counts
-  return `${formatCount(all)} ${all === 1 ? 'device' : 'devices'} this week, ${formatCount(outside)} on the Internet.`
+  const { network, outside } = page.value.counts
+  return `${plural(network, 'device', 'devices')} on your network and ${plural(outside, 'address', 'addresses')} on the Internet this week.`
 })
 
-/** The scope buttons: every scope, then one for each, each with how many it would show. */
-const views = computed(() => [
-  { key: 'all', label: 'All', count: page.value.counts.all },
-  ...DEVICE_SCOPES.map((key) => ({
-    key,
-    label: SCOPE[key].label,
-    count: page.value.counts[key],
+/** The tabs, each with how many it would show. */
+const tabs = computed(() =>
+  DEVICE_TABS.map((key) => ({ key, label: TAB[key].label, count: page.value.counts[key] })),
+)
+
+/** The kinds of device on your own network that the list can be narrowed to. */
+const kinds = computed(() => {
+  const { network, yours, local } = page.value.counts
+  return [
+    { value: 'network', title: `All (${formatCount(network)})` },
+    { value: 'yours', title: `${SCOPE.yours.label} (${formatCount(yours)})` },
+    { value: 'local', title: `${SCOPE.local.label} (${formatCount(local)})` },
+  ]
+})
+
+const directions = computed(() => [
+  { value: '', title: 'Any' },
+  ...DEVICE_DIRECTIONS.map((key) => ({
+    value: key,
+    title: tab.value === 'outside' ? INTERNET_DIRECTION[key] : DIRECTION[key].label,
   })),
 ])
 
-/** What the list says when it has nothing to show. */
+/** The tab to point to from an empty one, if it has something. */
+const OTHER_TAB = {
+  network: { tab: 'outside', label: 'Look on the Internet' },
+  outside: { tab: 'network', label: 'Look on your network' },
+  all: null,
+} as const
+
+/** What the list says when it has nothing to show, and the other tab that has something. */
 const empty = computed(() => {
-  if (narrowed.value > 0 || filters.value.scope) {
+  const { all, network, outside } = page.value.counts
+  if (all === 0 && narrowed.value === 0) {
     return {
-      title: 'Nothing matches',
-      description: 'No device matches all of these choices.',
-      action: 'clear',
+      title: 'No connections yet',
+      description: `Devices appear here once a connected program reports a connection, such as a firewall block or an alert. Nothing has been reported in the last ${page.value.days} days.`,
+      clear: false,
+      integrations: true,
+      other: null,
     }
   }
+  const found = { network, outside }
+  const elsewhere = OTHER_TAB[tab.value]
+  const quiet = tab.value === 'outside' ? 'Nothing on the Internet' : 'Nothing on your own network'
   return {
-    title: 'No connections yet',
-    description: `Devices appear here once a connected program reports a connection, such as a firewall block or an alert. Nothing has been reported in the last ${page.value.days} days.`,
-    action: 'integrations',
+    title: narrowed.value > 0 ? 'Nothing matches' : `${quiet} this week`,
+    description:
+      narrowed.value > 0
+        ? 'No device matches all of these choices.'
+        : 'No connection reported in this time names one.',
+    clear: narrowed.value > 0,
+    integrations: false,
+    other: elsewhere && found[elsewhere.tab] > 0 ? elsewhere : null,
   }
 })
 
@@ -166,16 +207,18 @@ const updated = computed(() =>
   new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(updatedAt.value as Date),
 )
 
-function pickScope(scope: string | undefined) {
-  if (scope) show({ scope: DEVICE_SCOPES.find((each) => each === scope) ?? null })
+function pickArea(area: string | undefined) {
+  const scope = DEVICE_AREAS.find((each) => each === area)
+  if (scope) show({ scope })
 }
 
 function pickDirection(direction: string) {
   show({ direction: DEVICE_DIRECTIONS.find((each) => each === direction) ?? null })
 }
 
+/** Takes every choice off but the tab and the order. */
 function clearFilters() {
-  show({ ...NO_FILTERS, scope: filters.value.scope, sort: filters.value.sort })
+  show({ ...NO_FILTERS, scope: tab.value, sort: filters.value.sort })
 }
 
 const search = ref<{ focus: () => void } | null>(null)
@@ -240,7 +283,7 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
 
       <div class="devices__views">
         <v-btn-toggle
-          :model-value="filters.scope ?? 'all'"
+          :model-value="tab"
           mandatory
           divided
           density="comfortable"
@@ -248,13 +291,13 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
           color="primary"
           aria-label="Show devices that are"
           data-test="views"
-          @update:model-value="pickScope"
+          @update:model-value="pickArea"
         >
           <v-btn
-            v-for="view in views"
+            v-for="view in tabs"
             :key="view.key"
             :value="view.key"
-            :aria-pressed="(filters.scope ?? 'all') === view.key"
+            :aria-pressed="tab === view.key"
             :data-test="`view-${view.key}`"
           >
             {{ view.label }}
@@ -266,14 +309,24 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
           </v-btn>
         </v-btn-toggle>
       </div>
+      <p class="devices__note text-body-medium text-medium-emphasis" data-test="tab-note">
+        {{ TAB[tab].note }}
+      </p>
 
       <div class="devices__filters">
         <v-select
+          v-if="tab === 'network'"
+          label="Show"
+          :items="kinds"
+          :model-value="filters.scope"
+          density="comfortable"
+          hide-details
+          data-test="filter-kind"
+          @update:model-value="pickArea"
+        />
+        <v-select
           label="Connections"
-          :items="[
-            { value: '', title: 'Any' },
-            ...DEVICE_DIRECTIONS.map((key) => ({ value: key, title: DIRECTION[key].label })),
-          ]"
+          :items="directions"
           :model-value="filters.direction ?? ''"
           density="comfortable"
           hide-details
@@ -315,7 +368,7 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
       <v-card v-else-if="!loading" class="pa-5 pa-sm-6" data-test="devices-empty">
         <EmptyState :title="empty.title" :description="empty.description" :icon="Radar">
           <v-btn
-            v-if="empty.action === 'integrations'"
+            v-if="empty.integrations"
             variant="tonal"
             color="primary"
             :to="{ name: 'integrations' }"
@@ -324,12 +377,15 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
             See your integrations
           </v-btn>
           <v-btn
-            v-else
+            v-if="empty.other"
             variant="tonal"
             color="primary"
-            data-test="empty-clear"
-            @click="clearFilters"
+            data-test="empty-other"
+            @click="pickArea(empty.other.tab)"
           >
+            {{ empty.other.label }}
+          </v-btn>
+          <v-btn v-if="empty.clear" variant="text" data-test="empty-clear" @click="clearFilters">
             Clear filters
           </v-btn>
         </EmptyState>
@@ -387,6 +443,10 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
 
 .devices__count {
   margin-inline-start: 0.5rem;
+}
+
+.devices__note {
+  margin: 0;
 }
 
 .devices__filters {

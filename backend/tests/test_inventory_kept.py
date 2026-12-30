@@ -45,7 +45,7 @@ def reads(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     read: list[int] = []
     load = inventory.load
 
-    def counting(db: Session, now: Any) -> Any:
+    def counting(db: Session, now: Any, own: Any = ()) -> Any:
         read.append(len(read))
         return load(db, now)
 
@@ -59,9 +59,9 @@ def weeks(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     read: list[int] = []
     read_week = seen.read_week
 
-    def counting(db: Session, now: Any) -> Any:
+    def counting(db: Session, now: Any, own: Any = ()) -> Any:
         read.append(len(read))
-        return read_week(db, now)
+        return read_week(db, now, own)
 
     monkeypatch.setattr(seen, "read_week", counting)
     return read

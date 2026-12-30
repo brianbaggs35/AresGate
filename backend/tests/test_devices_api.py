@@ -106,7 +106,7 @@ def test_nothing_reported_is_an_empty_list(client: TestClient, csrf_token: str) 
 
     assert body["items"] == []
     assert body["total"] == 0
-    assert body["counts"] == {"all": 0, "yours": 0, "local": 0, "outside": 0}
+    assert body["counts"] == {"all": 0, "network": 0, "yours": 0, "local": 0, "outside": 0}
     assert (body["days"], body["capped"]) == (7, False)
 
 
@@ -124,7 +124,7 @@ class TestTheList:
         assert (found[SERVER]["incoming"], found[SERVER]["outgoing"]) == (3, 0)
         assert (found[SCANNER]["incoming"], found[SCANNER]["outgoing"]) == (0, 2)
         assert (found[CAMERA_IP]["incoming"], found[CAMERA_IP]["outgoing"]) == (2, 0)
-        assert body["counts"] == {"all": 4, "yours": 2, "local": 0, "outside": 2}
+        assert body["counts"] == {"all": 4, "network": 2, "yours": 2, "local": 0, "outside": 2}
         assert [(item["address"], item["scope"]) for item in body["items"]][:2] == [
             (SCANNER, "outside"),
             (CAMERA_IP, "yours"),
@@ -239,7 +239,114 @@ class TestTheList:
         assert addresses(client, "scope=local") == []
         searched = get(client, "q=laptop").json()
         assert [item["address"] for item in searched["items"]] == [LAPTOP_IP]
-        assert searched["counts"] == {"all": 1, "yours": 1, "local": 0, "outside": 0}
+        assert searched["counts"] == {"all": 1, "network": 1, "yours": 1, "local": 0, "outside": 0}
+
+    def test_your_own_network_is_everything_that_is_not_on_the_internet(
+        self, client: TestClient, csrf_token: str, session: Session, settings: Settings
+    ) -> None:
+        stock(session, settings)
+        factories.events(
+            session,
+            settings,
+            utcnow(),
+            [EventSpec(src_address="192.168.1.99", dst_address=SERVER)],
+        )
+        session.commit()
+
+        assert sorted(addresses(client, "scope=network")) == sorted(
+            [LAPTOP_IP, CAMERA_IP, "192.168.1.99"]
+        )
+        assert addresses(client, "scope=local") == ["192.168.1.99"]
+        assert get(client).json()["counts"] == {
+            "all": 5,
+            "network": 3,
+            "yours": 2,
+            "local": 1,
+            "outside": 2,
+        }
+
+    def test_a_public_address_of_your_own_interfaces_is_on_your_network(
+        self, client: TestClient, csrf_token: str, session: Session, settings: Settings
+    ) -> None:
+        # An IPv6 network gives every device a public address.
+        session.add(
+            Interface(name="Lan", role="home", networks=["2600:1f18:aaaa::/48"], position=0)
+        )
+        session.add(Interface(name="Wan", role="internet", networks=["9.9.9.0/24"], position=1))
+        factories.events(
+            session,
+            settings,
+            utcnow(),
+            [EventSpec(src_address="2600:1f18:aaaa::5", dst_address="9.9.9.9")],
+        )
+        session.commit()
+
+        found = {item["address"]: item["scope"] for item in get(client).json()["items"]}
+
+        assert found == {"2600:1f18:aaaa::5": "local", "9.9.9.9": "outside"}
+        page = client.get(f"{BASE}/2600:1f18:aaaa::5").json()
+        assert page["device"]["scope"] == "local"
+
+    @pytest.mark.parametrize(
+        "nobody",
+        ["255.255.255.255", "224.0.0.251", "239.255.255.250", "0.0.0.0", "127.0.0.1", "ff02::fb"],  # noqa: S104
+    )
+    def test_an_address_that_is_no_device_is_not_listed(
+        self,
+        client: TestClient,
+        csrf_token: str,
+        session: Session,
+        settings: Settings,
+        nobody: str,
+    ) -> None:
+        factories.events(
+            session,
+            settings,
+            utcnow(),
+            [EventSpec(src_address=LAPTOP_IP, dst_address=nobody)],
+        )
+        session.commit()
+
+        assert addresses(client) == [LAPTOP_IP]
+
+    def test_a_busy_internet_does_not_push_your_own_devices_out(
+        self,
+        client: TestClient,
+        csrf_token: str,
+        session: Session,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # The laptop and a box with a public address of its own were last seen an hour ago, and
+        # many strangers since.
+        monkeypatch.setattr("app.devices.seen.MOST", 2)
+        factories.assets(
+            session,
+            utcnow(),
+            [AssetSpec(hostname="box", mac="00:11:22:0a:0b:0e", addresses=("2600:1f18::9",))],
+            [],
+        )
+        factories.events(
+            session,
+            settings,
+            utcnow(),
+            [
+                EventSpec(src_address=LAPTOP_IP, seconds_ago=3600),
+                EventSpec(src_address="2600:1f18::9", seconds_ago=3600),
+                *(EventSpec(src_address=f"8.8.4.{n}", seconds_ago=n) for n in range(1, 5)),
+            ],
+        )
+        session.commit()
+
+        body = get(client).json()
+
+        assert {item["address"] for item in body["items"]} == {
+            LAPTOP_IP,
+            "2600:1f18::9",
+            "8.8.4.1",
+            "8.8.4.2",
+        }
+        assert body["capped"] is True
 
     def test_it_can_be_narrowed_to_those_connected_to_or_that_connected(
         self, client: TestClient, csrf_token: str, session: Session, settings: Settings
@@ -296,7 +403,7 @@ class TestTheList:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         stock(session, settings)
-        monkeypatch.setattr("app.devices.seen.MOST", 2)
+        monkeypatch.setattr("app.devices.seen.MOST", 1)
 
         assert get(client).json()["capped"] is True
 

@@ -39,12 +39,17 @@ def kept_inventory(request: Request, db: Db) -> Inventory:
 KeptInventory = Annotated[Inventory, Depends(kept_inventory)]
 
 
-def kept_week(request: Request, db: Db) -> seen.Week:
+def kept_week(request: Request, db: Db, everything: KeptInventory) -> seen.Week:
     """What the last week's events say of every address, as the last request within the minute
     read it, or read now. Counting the events of thousands of addresses is what a page of thirty
     devices should not wait for, and the page asks again every thirty seconds."""
     cache: AnswerCache = request.app.state.answers
-    return cache.keep("week", db, lambda: seen.read_week(db, utcnow()), INVENTORY_SECONDS)
+
+    def read() -> seen.Week:
+        own = [address for asset in everything.assets for address in asset.addresses]
+        return seen.read_week(db, utcnow(), own)
+
+    return cache.keep("week", db, read, INVENTORY_SECONDS)
 
 
 KeptWeek = Annotated[seen.Week, Depends(kept_week)]

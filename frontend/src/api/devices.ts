@@ -63,8 +63,9 @@ export interface Device {
 export interface DevicePage {
   items: Device[]
   total: number
-  /** How many there are of each scope, among those a search finds. */
-  counts: { all: number; yours: number; local: number; outside: number }
+  /** How many there are of each scope, among those a search finds. `network` is `yours` and
+   * `local` together: everything that is not on the Internet. */
+  counts: { all: number; network: number; yours: number; local: number; outside: number }
   /** How many days the connections are read over. */
   days: number
   /** More addresses were seen than are read, so the list is the ones seen most recently. */
@@ -74,7 +75,8 @@ export interface DevicePage {
 /** What to ask for; what is left out is not narrowed. */
 export interface DeviceQuery {
   q?: string
-  scope?: DeviceScope
+  /** A scope, or `network` for everything that is not on the Internet. */
+  scope?: DeviceScope | 'network'
   direction?: DeviceDirection
   flagged?: boolean
   sort?: DeviceSort
