@@ -77,15 +77,6 @@ const summary = computed(() => stripSummary(props.states))
   margin: 0.25rem 0 0;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 @media (forced-colors: active) {
   .strip__cell--ok {
     background: Highlight;

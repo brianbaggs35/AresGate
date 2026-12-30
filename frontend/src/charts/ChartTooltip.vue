@@ -113,7 +113,7 @@ watch(
   gap: 0.5rem;
 }
 
-.chart-tooltip__hint {
+.chart-tooltip .chart-tooltip__hint {
   margin-top: 0.25rem;
   color: rgb(var(--v-theme-primary));
 }

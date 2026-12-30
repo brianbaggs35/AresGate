@@ -26,6 +26,20 @@
     font-variant-numeric: tabular-nums;
   }
 
+  // Words for screen readers only: there to be heard, not seen. Defined once for the whole app,
+  // since a component that used the class without its own copy showed them on the page.
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   // Wherever numbers are compared or change (a table's cells, a time, a figure, a count in a chip)
   // they line up and don't shift what is beside them.
   td,
@@ -40,6 +54,12 @@
 }
 
 @layer aresgate-components {
+  /* A question over a group of choices is read whole on a phone: it wraps rather than ending
+     in dots. */
+  .v-radio-group > .v-input__control > .v-label {
+    white-space: normal;
+  }
+
   // Hidden until it has the keyboard's focus, as the first stop for people who tab.
   .skip-link {
     position: fixed;

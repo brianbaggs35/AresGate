@@ -528,13 +528,4 @@ usePolling(() => load(true), REFRESH_SECONDS * 1000)
 .assets__more p {
   margin: 0;
 }
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 </style>

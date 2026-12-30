@@ -286,13 +286,4 @@ const rounds = computed(() => Math.min(props.run?.rounds ?? 0, MAX_ROUNDS))
     animation: none;
   }
 }
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 </style>

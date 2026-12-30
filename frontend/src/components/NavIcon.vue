@@ -24,14 +24,3 @@ const shown = computed(() => (count.value > 99 ? '99+' : count.value.toString())
   </template>
   <v-icon v-else :icon="item.icon" aria-hidden="true" />
 </template>
-
-<style scoped>
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-</style>

@@ -27,6 +27,11 @@ Every release's notes are here, newest first. The format follows
   and local addresses each have their own limit now.
 - **`npm ci` works on Node 22 again.** Sass had moved to 2.x, which Vite does not accept; it is back
   on the newest 1.x.
+- **The design has room where it was tight.** The line under the assistant's box stands clear of
+  it, the **In an incident** button on Devices sits level with the fields beside it, and a question
+  over a group of choices is read whole on a phone.
+- **Words meant for screen readers no longer show on the page.** They appeared as stray text on the
+  Logs, Incidents and agent setup screens, among others.
 
 ## 0.2.6
 

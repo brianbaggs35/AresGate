@@ -311,15 +311,6 @@ function pickedIn(members: readonly Incident[]) {
   background: rgba(var(--v-theme-primary), 0.08);
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 :root[data-density='compact'] .incident-table__table th,
 :root[data-density='compact'] .incident-table__table td {
   padding-block: 0.25rem;

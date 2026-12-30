@@ -125,6 +125,40 @@ test.describe('every main page, at every size', () => {
     expect(Number(big)).toBeGreaterThan(Number(small))
   })
 
+  test('what sits under and beside a field stands clear of it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    await arrive(page, '/assistant')
+    const composer = await page.getByTestId('chat-form').boundingBox()
+    const hint = await page.getByTestId('chat-hint').boundingBox()
+    expect(hint!.y - (composer!.y + composer!.height)).toBeGreaterThanOrEqual(6)
+    expect(hint!.x - composer!.x).toBeGreaterThanOrEqual(12)
+
+    // A button in a row of fields is level with their middle.
+    await arrive(page, '/devices')
+    const field = await page.getByTestId('filter-sort').boundingBox()
+    const button = await page.locator('.devices__filters > .v-btn').boundingBox()
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+    expect(Math.abs(middle(button!) - middle(field!))).toBeLessThanOrEqual(1)
+  })
+
+  test('words for screen readers are not drawn on any page', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    for (const { name, path } of PAGES) {
+      await arrive(page, path)
+      const drawn = await page.evaluate(() =>
+        [...document.querySelectorAll('.sr-only')]
+          .filter((element) => {
+            const box = element.getBoundingClientRect()
+            return box.width > 1 || box.height > 1
+          })
+          .map((element) => element.textContent.trim()),
+      )
+      expect(drawn, `${name} shows words meant to be heard`).toEqual([])
+    }
+  })
+
   test('the pages read in Windows high contrast', async ({ page }) => {
     test.setTimeout(180_000)
     await page.setViewportSize({ width: 1280, height: 800 })
