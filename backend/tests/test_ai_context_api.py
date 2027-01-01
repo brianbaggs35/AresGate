@@ -74,7 +74,8 @@ def test_the_preview_hides_the_home_and_keeps_nothing(client: TestClient, csrf_t
 
     assert said["level"] == "balanced"
     assert said["provider"] is None
-    assert "192.168.1.10" not in said["text"] and "HOST_" in said["text"]
+    assert "192.168.1.10" not in said["text"]
+    assert "HOST_" in said["text"]
     assert client.get(BASE).json()["text"] == ""
     assert preview(client, csrf_token, " ").json()["text"] == ""
 

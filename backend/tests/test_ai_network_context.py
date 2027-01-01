@@ -58,7 +58,9 @@ class TestWhatAProviderReads:
 
         assert "192.168.30" not in said
         assert "10.0.0.0" not in said
-        assert "NET_" in said and "(a /24)" in said and "(a /8)" in said
+        assert "NET_" in said
+        assert "(a /24)" in said
+        assert "(a /8)" in said
         # A range on the internet is treated like any address there.
         assert "203.0.113.0/24" in said
 
@@ -81,7 +83,8 @@ class TestWhatAProviderReads:
 
         full = found.name("nas.lan")
         assert f"The {full} and {full} are one box." in said
-        assert "samantha" not in said.casefold() and "USER_" in said
+        assert "samantha" not in said.casefold()
+        assert "USER_" in said
         assert "patio-camera" not in said.casefold()
         assert "the admin" in said
         assert found.reveal(full) == "nas.lan"
@@ -96,7 +99,8 @@ class TestWhatAProviderReads:
 
         for level in Level:
             said = shown(session, text, level)
-            assert "hunter22" not in said and "MIIBVg" not in said
+            assert "hunter22" not in said
+            assert "MIIBVg" not in said
 
     def test_at_home_it_is_read_as_written(self, session: Session) -> None:
         assert shown(session, NOTES, Level.LOCAL) == NOTES
@@ -159,7 +163,8 @@ class TestEveryQuestionCarriesIt:
         body = json.loads(server.seen[0].body)
         system = json.dumps(body["system"])
         prompt = json.dumps(body["messages"])
-        assert "<owner_notes>" in system and "(a /24) is the office." in system
+        assert "<owner_notes>" in system
+        assert "(a /24) is the office." in system
         assert "192.168.1." not in system + prompt
         assert "In NET_" in prompt
 
