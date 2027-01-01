@@ -166,9 +166,7 @@ onMounted(load)
       />
       <div v-if="preview" class="context__preview" data-test="network-context-preview">
         <p class="text-body-medium">{{ preview.text ? readBy : 'Nothing would be sent.' }}</p>
-        <pre v-if="preview.text" class="context__sent text-body-medium" tabindex="0">{{
-          preview.text
-        }}</pre>
+        <pre v-if="preview.text" class="context__sent text-body-medium">{{ preview.text }}</pre>
       </div>
       <v-alert
         v-if="failure"
@@ -229,10 +227,8 @@ onMounted(load)
 }
 
 .context__sent {
-  max-height: 20rem;
   margin: 0;
   padding: 0.75rem 1rem;
-  overflow: auto;
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.06);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
