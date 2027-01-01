@@ -5,7 +5,7 @@ For someone signed in."""
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.api.deps import Db, SignedIn, record_audit, signed_in
 from app.audit import Action, Outcome
@@ -29,7 +29,6 @@ class ThreatSettingsOut(BaseModel):
     ai_confirms: bool
     exposure: Exposure
     exposed_ports: list[int]
-    notes: str
     # How many points the bar to be shown moves for an incident that touched an important device
     # (down) and one that touched only guest or IoT devices (up).
     important_drop: int
@@ -43,7 +42,6 @@ class ThreatSettingsOut(BaseModel):
     default_low_raise: int
     max_shift: int
     min_clear_from: int
-    max_notes: int
     max_ports: int
     # Whether an AI is watching (on, with a provider, and reading by itself), which is when its
     # agreement is needed for a threat and what it may set aside.
@@ -62,17 +60,11 @@ class ThreatSettingsIn(BaseModel):
     exposed_ports: list[Annotated[int, Field(ge=1, le=MAX_PORT)]] = Field(
         default_factory=list[int], max_length=settings.MAX_PORTS
     )
-    notes: str = Field(default="", max_length=settings.MAX_NOTES)
     important_drop: int = Field(
         default=settings.DEFAULT_IMPORTANT_DROP, ge=0, le=settings.MAX_SHIFT
     )
     low_raise: int = Field(default=settings.DEFAULT_LOW_RAISE, ge=0, le=settings.MAX_SHIFT)
     quiet_knocking: bool = True
-
-    @field_validator("notes")
-    @classmethod
-    def _plain(cls, value: str) -> str:
-        return " ".join(value.split())
 
 
 class LanesOut(BaseModel):
@@ -101,7 +93,6 @@ def _tuning(body: ThreatSettingsIn) -> Tuning:
         ai_confirms=body.ai_confirms,
         exposure=body.exposure,
         exposed_ports=tuple(sorted(set(body.exposed_ports))),
-        notes=body.notes,
         important_drop=body.important_drop,
         low_raise=body.low_raise,
         quiet_knocking=body.quiet_knocking,
@@ -118,7 +109,6 @@ def _shown(db: Db) -> ThreatSettingsOut:
         ai_confirms=tuning.ai_confirms,
         exposure=cast(Exposure, tuning.exposure),
         exposed_ports=list(tuning.exposed_ports),
-        notes=tuning.notes,
         important_drop=tuning.important_drop,
         low_raise=tuning.low_raise,
         quiet_knocking=tuning.quiet_knocking,
@@ -128,7 +118,6 @@ def _shown(db: Db) -> ThreatSettingsOut:
         default_low_raise=settings.DEFAULT_LOW_RAISE,
         max_shift=settings.MAX_SHIFT,
         min_clear_from=settings.MIN_CLEAR_FROM,
-        max_notes=settings.MAX_NOTES,
         max_ports=settings.MAX_PORTS,
         watching=settings.watching(db),
         updated_at=row.updated_at if row else None,
@@ -148,8 +137,7 @@ def lanes(db: Db, tuning: Tuning) -> LanesOut:
 
 
 def _facts(was: Tuning, now: Tuning) -> dict[str, str | int | bool]:
-    """What the audit log says of a change: each setting that changed, and what it was. What the
-    owner wrote in their notes is not quoted."""
+    """What the audit log says of a change: each setting that changed, and what it was."""
     facts: dict[str, str | int | bool] = {}
     for name in (
         "threat_from",
@@ -168,8 +156,6 @@ def _facts(was: Tuning, now: Tuning) -> dict[str, str | int | bool]:
     if was.exposed_ports != now.exposed_ports:
         facts["exposed_ports"] = ",".join(str(port) for port in now.exposed_ports)
         facts["from_exposed_ports"] = ",".join(str(port) for port in was.exposed_ports)
-    if was.notes != now.notes:
-        facts["notes_changed"] = True
     return facts
 
 

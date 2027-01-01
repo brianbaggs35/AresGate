@@ -143,14 +143,14 @@ test.describe('the threat detection settings', () => {
     await expect(threatSettings.levelReset).toBeHidden()
   })
 
-  test('take what is open to the internet, and what the network is for, in your words', async ({
+  test('take what is open to the internet, and say where the rest is written', async ({
     threatSettings,
+    page,
   }) => {
     await threatSettings.goto()
 
     await threatSettings.exposure('some').check()
     await threatSettings.ports.fill('22, 443, 51820')
-    await threatSettings.notes.fill('A Plex server and a VPN to the office.')
     await expect(threatSettings.save).toBeEnabled()
     await threatSettings.save.click()
 
@@ -158,7 +158,8 @@ test.describe('the threat detection settings', () => {
     await threatSettings.goto()
     await expect(threatSettings.exposure('some')).toBeChecked()
     await expect(threatSettings.ports).toHaveValue('22, 443, 51820')
-    await expect(threatSettings.notes).toHaveValue('A Plex server and a VPN to the office.')
+    await threatSettings.contextLink.click()
+    await expect(page).toHaveURL('/settings/ai')
   })
 
   test('refuse a port that is not one, and say which', async ({ threatSettings }) => {

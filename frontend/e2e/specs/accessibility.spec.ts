@@ -559,7 +559,6 @@ for (const theme of ['light', 'dark'] as const) {
       for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowLeft')
       await threatSettings.exposure('some').check()
       await threatSettings.ports.fill('22, https')
-      await threatSettings.notes.fill('A web server.')
       await expect(threatSettings.effectTable).toBeVisible()
       await expectAccessible(page)
 
@@ -703,6 +702,9 @@ for (const theme of ['light', 'dark'] as const) {
       await shell.expectTheme(theme)
       await expect(aiSettings.choosePrompt).toBeVisible()
       await expect(aiSettings.clearing).toBeVisible()
+      await aiSettings.contextText.fill('192.168.30.0/24 is where the cameras are.')
+      await aiSettings.contextShow.click()
+      await expect(aiSettings.contextPreview).toBeVisible()
       await expectAccessible(page)
 
       await aiSettings.choose('anthropic')

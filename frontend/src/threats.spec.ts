@@ -190,7 +190,6 @@ describe('the settings page', () => {
       { clear_from: 90 },
       { ai_confirms: false },
       { exposure: 'none' as const },
-      { notes: 'A web server' },
       { exposed_ports: [22] },
       { exposed_ports: [22, 80] },
       { important_drop: 20 },

@@ -12,6 +12,7 @@ import AiProviderForm from '@/components/AiProviderForm.vue'
 import AiProviderPicker from '@/components/AiProviderPicker.vue'
 import AiUseSwitch from '@/components/AiUseSwitch.vue'
 import LoadError from '@/components/LoadError.vue'
+import NetworkContextCard from '@/components/NetworkContextCard.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useSessionStore } from '@/stores/session'
 
@@ -165,6 +166,7 @@ onMounted(load)
         @change="show"
       />
     </SectionCard>
+    <NetworkContextCard />
     <AiClearingCard />
     <DeniedProposalsCard />
   </template>

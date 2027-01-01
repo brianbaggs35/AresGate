@@ -12,7 +12,6 @@ each time.
 
 from typing import Final
 
-from app.ai.redaction import Redactor
 from app.threats.settings import Tuning, describe
 
 PLAYBOOK: Final = """\
@@ -50,15 +49,12 @@ and a high confidence for what the owner should be woken for: alarms must stay r
 """
 
 
-def setup(redactor: Redactor, tuning: Tuning) -> str:
-    """What the owner has told AresGate about their network, for the analyst: what is reachable
-    from the internet and whatever else they wrote, through the redactor."""
-    lines = ["What the owner has told AresGate about this network:", describe(tuning)]
-    if tuning.notes:
-        lines.append(f"In their own words: {redactor.text(tuning.notes, 600)}")
-    return "\n".join(lines)
+def setup(tuning: Tuning) -> str:
+    """What the owner has set about their network, for the analyst: what is reachable from the
+    internet. What they wrote about it goes with every question (app/ai/network_context.py)."""
+    return "\n".join(["What the owner has told AresGate about this network:", describe(tuning)])
 
 
-def start(redactor: Redactor, tuning: Tuning) -> str:
+def start(tuning: Tuning) -> str:
     """The start of the prompt that is the same for every question about threats."""
-    return f"{PLAYBOOK}\n\n{setup(redactor, tuning)}"
+    return f"{PLAYBOOK}\n\n{setup(tuning)}"

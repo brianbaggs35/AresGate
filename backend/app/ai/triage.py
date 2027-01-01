@@ -575,7 +575,7 @@ def question_for(db: Session, incident: Incident) -> Question:
         schema=SCHEMA,
         max_tokens=900,
         names=hostnames,
-        start=lambda redactor: brief.start(redactor, tuning),
+        start=lambda _: brief.start(tuning),
     )
 
 

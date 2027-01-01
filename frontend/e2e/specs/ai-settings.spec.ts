@@ -19,6 +19,7 @@ test.describe('Settings > AI', () => {
     await expect(aiSettings.headings).toHaveText([
       'AI provider',
       'What the provider sees',
+      'About your network',
       'Clearing',
       'Denied suggestions',
     ])
@@ -383,6 +384,31 @@ test.describe('Settings > AI', () => {
     await page.reload()
     await expect(aiSettings.level('strict')).toBeChecked()
     await expect(aiSettings.level('balanced')).not.toBeChecked()
+  })
+
+  test('keeps what you say of your network, and shows what a provider would read of it', async ({
+    page,
+    aiSettings,
+  }) => {
+    await aiSettings.goto()
+    await expect(aiSettings.contextSave).toBeDisabled()
+
+    await page.getByTestId('context-topic-devices').click()
+    await expect(aiSettings.contextText).toHaveValue('Devices:\n- The NAS runs the backups.')
+    await aiSettings.contextText.fill('192.168.30.0/24 is cameras. 192.168.1.5 is the NAS.')
+    await aiSettings.contextShow.click()
+
+    // A hosted provider is not shown the home's addresses.
+    await expect(aiSettings.contextPreview).toContainText(/NET_\d+ \(a \/24\) is cameras/)
+    await expect(aiSettings.contextPreview).toContainText(/HOST_\d+ is the NAS/)
+    await expect(aiSettings.contextPreview).not.toContainText('192.168.')
+
+    await aiSettings.contextSave.click()
+    await expect(aiSettings.contextSaved).toContainText('Saved.')
+    await page.reload()
+    await expect(aiSettings.contextText).toHaveValue(
+      '192.168.30.0/24 is cameras. 192.168.1.5 is the NAS.',
+    )
   })
 
   test('says so when the page can’t be loaded, and loads it again on request', async ({

@@ -19,7 +19,6 @@ EXPOSURES: Final = ("none", "some", "unknown")
 DEFAULT_IMPORTANT_DROP: Final = 10
 DEFAULT_LOW_RAISE: Final = 0
 MAX_SHIFT: Final = 30
-MAX_NOTES: Final = 500
 MAX_PORTS: Final = 20
 # The usage level at which the AI reads nothing by itself, and so isn't watching.
 UNWATCHING: Final = "very_low"
@@ -36,7 +35,6 @@ class Tuning:
     ai_confirms: bool = True
     exposure: str = "unknown"
     exposed_ports: tuple[int, ...] = field(default_factory=tuple[int, ...])
-    notes: str = ""
     # How many points less sure than the floor an incident that touched an important device may be
     # and still be asked about, and how many more it takes when it touched only guest or IoT
     # devices (``app/threats/importance.py``).
@@ -82,7 +80,6 @@ def _stored(db: Session) -> Tuning:
         row.ai_confirms,
         row.exposure,
         tuple(row.exposed_ports),
-        row.notes,
         row.important_drop,
         row.low_raise,
         quiet_knocking=row.quiet_knocking,
@@ -110,7 +107,6 @@ def save(db: Session, tuning: Tuning) -> bool:
     row.ai_confirms = tuning.ai_confirms
     row.exposure = tuning.exposure
     row.exposed_ports = list(tuning.exposed_ports)
-    row.notes = tuning.notes
     row.important_drop = tuning.important_drop
     row.low_raise = tuning.low_raise
     row.quiet_knocking = tuning.quiet_knocking
@@ -119,8 +115,8 @@ def save(db: Session, tuning: Tuning) -> bool:
 
 
 def describe(tuning: Tuning) -> str:
-    """The owner's network in a few lines for the AI, which is told what is normal there. Ports
-    and the owner's own words only; nothing here names a device."""
+    """What is reachable on the owner's network, in a line for the AI, which is told what is normal
+    there. Ports only; nothing here names a device."""
     if tuning.exposure == "none":
         exposed = "Nothing on this network is meant to be reachable from the internet."
     elif tuning.exposure == "some":

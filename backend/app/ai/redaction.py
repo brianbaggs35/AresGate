@@ -56,6 +56,7 @@ class Kind(StrEnum):
     MAC = "MAC"
     NAME = "NAME"
     USER = "USER"
+    NET = "NET"
 
 
 REMOVED = "[secret removed]"
@@ -66,8 +67,8 @@ GLOSSARY = (
     "Some values are replaced by stand-ins to protect the owner's privacy: HOST_n is a device on "
     "the home network, WAN_n is the home network's own address on the internet, EXT_n is an "
     "address on the internet, MAC_n is a hardware address, NAME_n is the name of a device or a "
-    "place and USER_n is the name of an account. Write them exactly as given and never guess what "
-    "one stands for."
+    "place, USER_n is the name of an account and NET_n is a range of addresses on the home "
+    "network. Write them exactly as given and never guess what one stands for."
 )
 # And about the evidence, which an attacker may have written.
 DATA_NOTICE = (
@@ -115,7 +116,7 @@ _MAC = re.compile(
     r"(?<![\w:-])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![\w:-])"
     r"|(?<![\w.])[0-9A-Fa-f]{4}(?:\.[0-9A-Fa-f]{4}){2}(?![\w.])"
 )
-_STAND_IN = re.compile(r"\b(HOST|WAN|EXT|MAC|NAME|USER)_(\d+)\b")
+_STAND_IN = re.compile(r"\b(HOST|WAN|EXT|MAC|NAME|USER|NET)_(\d+)\b")
 
 _KEY_NAMES = (
     r"api[_-]?key|(?:access|auth|refresh|session|secret|private)[_-]?(?:token|key)"
@@ -210,6 +211,8 @@ class Redactor:
         self._kinds: dict[str, Kind] = {}
         # How each name was written, to give it back that way (a stand-in keeps it in lower case).
         self._written: dict[str, str] = {}
+        # A short name and the full one it means, which share a stand-in.
+        self._meaning: dict[str, str] = {}
         self._names: re.Pattern[str] | None = None
         for name in names:
             self._register(name, Kind.NAME)
@@ -263,7 +266,23 @@ class Redactor:
             )
         return self._names
 
+    def knows_name(self, value: str, meaning: str | None = None) -> None:
+        """From here on, free text that says this name is changed. With ``meaning``, it is another
+        way to say that name and gets its stand-in."""
+        self._register(value, Kind.NAME)
+        if meaning is not None:
+            self._register(meaning, Kind.NAME)
+            self._meaning[value.casefold()] = meaning.casefold()
+
+    def knows_user(self, value: str) -> None:
+        """From here on, free text that says this account name is changed."""
+        self._register(value, Kind.USER)
+
     # -- single values
+
+    def network(self, value: Network) -> str:
+        """The stand-in for a range of the home network."""
+        return self._alias(Kind.NET, value.compressed) if self.replacing else value.compressed
 
     def address(self, value: str) -> str:
         """An address: a stand-in for one on the home network and, at the strictest level or
@@ -310,7 +329,7 @@ class Redactor:
         if text is None:
             return ""
         if not self.replacing:
-            return self._secret_free(text)
+            return self.secret_free(text)
         if len(text) >= MIN_NAME:
             self._register(text, kind)
             return self._alias(kind, text.casefold())
@@ -318,7 +337,7 @@ class Redactor:
 
     # -- free text
 
-    def _secret_free(self, text: str) -> str:
+    def secret_free(self, text: str) -> str:
         """Text with the passwords, keys and tokens taken out, at every level."""
         for secret in self._secrets:
             text = text.replace(secret, REMOVED)
@@ -330,7 +349,7 @@ class Redactor:
     def _scrub(self, text: str) -> str:
         """Secrets out; then, unless the level shows everything, hardware addresses, addresses
         and names changed. Doing it again to its own result changes nothing."""
-        text = self._secret_free(text)
+        text = self.secret_free(text)
         if not self.replacing:
             return text
         text = _MAC.sub(lambda match: self._mac_in_text(match.group(0)), text)
@@ -342,7 +361,9 @@ class Redactor:
         return text
 
     def _named_in_text(self, found: re.Match[str]) -> str:
-        return self._alias(self._kinds[found.group("name").casefold()], found.group(0).casefold())
+        said = found.group(0).casefold()
+        kind = self._kinds[found.group("name").casefold()]
+        return self._alias(kind, self._meaning.get(said, said))
 
     def _mac_in_text(self, text: str) -> str:
         found = read_mac(text)

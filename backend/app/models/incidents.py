@@ -397,8 +397,6 @@ class ThreatSettings(Base):
     # What is reachable from the internet: ``none``, ``some`` (the ports) or ``unknown``.
     exposure: Mapped[str] = mapped_column(String(8), default="unknown")
     exposed_ports: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)
-    # What else the owner wants the AI to know of their network, in their words.
-    notes: Mapped[str] = mapped_column(String(500), default="")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 

@@ -7,21 +7,19 @@ import { EXPOSURE_CHOICES, portsOf } from '@/threats'
 
 /**
  * What the network is like, so that what is normal on it is known: whether anything is open to the
- * internet, which ports, and anything else worth knowing. The AI is told this when it judges a kind
- * of incident, which is what lets the same scan be background on a network with nothing open and
- * a threat on one that runs a service. Nothing is kept until the page saves.
+ * internet and on which ports. The AI is told this when it judges a kind of incident, which is what
+ * lets the same scan be background on a network with nothing open and a threat on one that runs a
+ * service. Anything else worth knowing is written under Settings > AI. Nothing is kept until the
+ * page saves.
  */
 const props = defineProps<{
   exposure: Exposure
   ports: readonly number[]
-  notes: string
   maxPorts: number
-  maxNotes: number
 }>()
 const emit = defineEmits<{
   'update:exposure': [Exposure]
   'update:ports': [number[]]
-  'update:notes': [string]
 }>()
 
 const text = ref(props.ports.join(', '))
@@ -99,23 +97,21 @@ const error = () => {
       @update:model-value="type($event ?? '')"
     />
 
-    <v-textarea
-      label="Anything else about your network"
-      :model-value="notes"
-      :counter="maxNotes"
-      :maxlength="maxNotes"
-      rows="3"
-      auto-grow
-      placeholder="A Plex server on 32400, a camera that talks to a cloud service, a VPN to the office."
-      class="mt-4"
-      data-test="threat-notes"
-      @update:model-value="emit('update:notes', $event ?? '')"
-    />
+    <p class="network__more text-body-medium text-medium-emphasis">
+      Anything else about your network goes in
+      <router-link :to="{ name: 'settings-ai' }" data-test="threat-context-link"
+        >Settings > AI</router-link
+      >, where the AI is told it with every question.
+    </p>
   </SectionCard>
 </template>
 
 <style scoped>
 .network__detail {
   display: block;
+}
+
+.network__more {
+  margin: 1rem 0 0;
 }
 </style>

@@ -22,7 +22,6 @@ EVERYTHING: dict[str, Any] = {
     "quiet_knocking": True,
     "exposure": "unknown",
     "exposed_ports": [],
-    "notes": "",
     "important_drop": 10,
     "low_raise": 0,
 }
@@ -73,7 +72,6 @@ class TestReadingThem:
             "default_low_raise": 0,
             "max_shift": 30,
             "min_clear_from": 50,
-            "max_notes": 500,
             "max_ports": 20,
             "watching": False,
             "updated_at": None,
@@ -98,7 +96,6 @@ class TestChangingThem:
             "ai_confirms": False,
             "exposure": "some",
             "exposed_ports": [443, 22, 443],
-            "notes": "  A web   server in\nthe garage. ",
         }
 
         saved = change(client, csrf_token, **asked)
@@ -108,7 +105,6 @@ class TestChangingThem:
         assert {name: body[name] for name in asked} == {
             **asked,
             "exposed_ports": [22, 443],
-            "notes": "A web server in the garage.",
         }
         assert body["updated_at"] is not None
         assert client.get(BASE).json() == body
@@ -127,7 +123,7 @@ class TestChangingThem:
             True,
         )
 
-    def test_a_change_is_recorded_without_the_owners_own_words(
+    def test_a_change_is_recorded_with_what_each_setting_was(
         self, client: TestClient, csrf_token: str, session: Session
     ) -> None:
         change(
@@ -139,7 +135,6 @@ class TestChangingThem:
             ai_confirms=False,
             exposure="some",
             exposed_ports=[22],
-            notes="secret garage",
         )
 
         [event] = audited(session)
@@ -157,9 +152,7 @@ class TestChangingThem:
             "from_exposure": "unknown",
             "exposed_ports": "22",
             "from_exposed_ports": "",
-            "notes_changed": True,
         }
-        assert "garage" not in str(event.detail)
 
     def test_how_far_importance_moves_the_bar_is_kept_and_recorded(
         self, client: TestClient, csrf_token: str, session: Session
@@ -197,7 +190,6 @@ class TestChangingThem:
             {"exposed_ports": [0]},
             {"exposed_ports": [65536]},
             {"exposed_ports": list(range(1, 22))},
-            {"notes": "x" * 501},
             {"important_drop": -1},
             {"important_drop": 31},
             {"low_raise": 31},
