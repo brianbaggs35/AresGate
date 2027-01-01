@@ -197,6 +197,17 @@ class TestNames:
 
 
 class TestSecrets:
+    def test_each_private_key_is_taken_out_and_what_is_between_them_stays(
+        self, session: Session
+    ) -> None:
+        key = "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----"
+        never_ends = "-----BEGIN PRIVATE KEY-----a" * 5000
+
+        said = redactor(session, Level.LOCAL).secret_free(f"one {key} two {key} three")
+
+        assert said == f"one {redaction.REMOVED} two {redaction.REMOVED} three"
+        assert redactor(session, Level.LOCAL).secret_free(never_ends) == redaction.REMOVED
+
     @pytest.mark.parametrize("level", list(Level))
     @pytest.mark.parametrize(
         ("text", "gone"),
