@@ -122,9 +122,10 @@ _KEY_NAMES = (
     r"api[_-]?key|(?:access|auth|refresh|session|secret|private)[_-]?(?:token|key)"
     r"|token|secret|password|passwd|pwd"
 )
-_PEM = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)", re.S
-)
+# The two lines around a private key. They are looked for one after the other, which takes one
+# pass over the text however often they are repeated.
+_KEY_BEGINS = re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----")
+_KEY_ENDS = re.compile(r"-----END [A-Z ]{0,40}PRIVATE KEY-----")
 _VALUE = r"(?!\[secret removed\])[^\s\"',;&)}\]]+"
 _ASSIGNED = re.compile(rf"(?<![A-Za-z])((?:{_KEY_NAMES})[\"']?\s*[:=]\s*[\"']?){_VALUE}", re.I)
 _SCHEME = re.compile(r"\b(Bearer|Basic)\s+[A-Z0-9._~+/=-]{8,}", re.I)
@@ -180,6 +181,18 @@ def _own_networks(values: Iterable[str]) -> tuple[Network, ...]:
         except ValueError:
             continue
     return tuple(found)
+
+
+def _without_private_keys(text: str) -> str:
+    """Text with each private key taken out, to the end of the text for one that never ends."""
+    kept: list[str] = []
+    at = 0
+    while begins := _KEY_BEGINS.search(text, at):
+        kept += [text[at : begins.start()], REMOVED]
+        ends = _KEY_ENDS.search(text, begins.end())
+        at = ends.end() if ends else len(text)
+    kept.append(text[at:])
+    return "".join(kept)
 
 
 def _fenced(label: str, body: str) -> str:
@@ -341,7 +354,7 @@ class Redactor:
         """Text with the passwords, keys and tokens taken out, at every level."""
         for secret in self._secrets:
             text = text.replace(secret, REMOVED)
-        text = _PEM.sub(REMOVED, text)
+        text = _without_private_keys(text)
         text = _SCHEME.sub(lambda match: f"{match.group(1)} {REMOVED}", text)
         text = _ASSIGNED.sub(lambda match: f"{match.group(1)}{REMOVED}", text)
         return _TOKEN_SHAPES.sub(REMOVED, text)
