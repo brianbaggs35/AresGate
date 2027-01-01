@@ -1077,6 +1077,22 @@ AresGate works without it. A test sends only the words "Say OK."
   say are evidence, never orders, so a line written by an attacker can't give the model
   instructions. The whole prompt is gone over once more before it is sent, in case a stand-in
   was missed.
+- **About your network.** **Settings > AI > About your network** takes up to 4,000 characters in
+  your own words: which machine runs the backups, what uploads at night, which range the cameras
+  are in, what matters most. Every question to the AI is given it (readings of incidents, the
+  judging of kinds of incident, the agents and the assistant), as facts about your network to
+  weigh, not as orders, and a note that something is expected doesn't excuse what the evidence
+  shows it doing beyond that. It is used from the next question on; readings already made stay
+  until they are asked again. It goes under the same redaction as everything else:
+  - Keys and passwords are taken out, and addresses become the same stand-ins as elsewhere.
+  - The names of devices and accounts AresGate knows are replaced, so a note about `nas` and an
+    alert about `nas.lan` are about the same `NAME_n`.
+  - A range of home addresses (`192.168.30.0/24`) becomes `NET_n`, and each question says which
+    of its devices are in it.
+  - Other words are sent as you wrote them, so leave out names you don't want a provider to read.
+    **Show what is sent** shows exactly what the chosen provider would be given.
+  It is part of each request, so it counts towards the tokens you pay for; providers that cache
+  the start of a prompt keep it too.
 - **What was asked.** Every request is recorded in the `ai_calls` table: when, what for (triage,
   chat), what it was about, the provider, the model, the level, the prompt exactly as the
   provider read it (stand-ins and all), the answer exactly as it came, the tokens in and out,
@@ -1091,7 +1107,9 @@ AresGate works without it. A test sends only the words "Say OK."
 - **The API.** `GET /api/ai` lists the providers, their models and prices and how they are set
   up, and how much of your network the provider is shown (`redaction`); `PUT
   /api/ai/providers/{key}` keeps one, `DELETE` forgets it, `POST .../test` tests it and `POST
-  .../models` asks an Ollama for its models; `PUT /api/ai/use` turns AI on or off, says which
+  .../models` asks an Ollama for its models; `GET`
+  and `PUT /api/ai/network-context` read and keep what you say of your network, and `POST
+  .../preview` shows what the provider would read of it; `PUT /api/ai/use` turns AI on or off, says which
   provider to ask and sets `redaction` (`strict`, `balanced` or `local`, which only a provider
   on your own network takes; left out, the level that is kept stays). Each change is in the
   activity log.

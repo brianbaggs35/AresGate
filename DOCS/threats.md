@@ -396,7 +396,7 @@ on now moved between lanes, so you see the effect first.
 | **Clearing** | Not here: whether the AI may clear false positives with a verdict of its own, and on what terms, is the *Clearing* card in **Settings > AI**. See [When the AI clears a false positive](#when-the-ai-clears-a-false-positive). |
 | **Devices that matter** | Two sliders, each 0 to 30 points. How much lower the bar to be shown an incident is when it touched a device you called *important* or *critical* (10 by default), and how much higher it is when it touched only guests' and IoT devices (0 by default). A chain of attacks is shown whatever the bar is. |
 | **What is open to the internet** | Nothing, some services (with their ports, up to 20) or not sure. The same scan means little on a network with nothing open and a lot on one that runs a service. The AI is told. |
-| **Anything else about your network** | Up to 500 characters in your own words (a Plex server, a VPN to the office), which the AI is told too. |
+| **Anything else about your network** | Not here: write it under **Settings > AI > About your network**, and the AI is told it with every question. See [AI providers](operations.md#ai-providers). |
 
 The AI settings do nothing while no AI is on; the page says so.
 

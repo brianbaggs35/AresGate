@@ -60,7 +60,6 @@ class TestLoadingAndSaving:
             ai_confirms=False,
             exposure="some",
             exposed_ports=(22, 443),
-            notes="A web server in the garage.",
         )
 
         assert settings.save(session, asked)
@@ -77,12 +76,12 @@ class TestLoadingAndSaving:
 
     def test_saving_again_changes_the_one_row(self, session: Session) -> None:
         settings.save(session, Tuning(threat_from=70))
-        settings.save(session, Tuning(threat_from=75, notes="x"))
+        settings.save(session, Tuning(threat_from=75, low_raise=5))
         session.commit()
 
         row = session.get(ThreatSettings, 1)
         assert row is not None
-        assert (row.threat_from, row.notes) == (75, "x")
+        assert (row.threat_from, row.low_raise) == (75, 5)
 
     def test_the_ai_agreeing_is_needed_only_when_asked_for_and_the_ai_is_watching(
         self, session: Session

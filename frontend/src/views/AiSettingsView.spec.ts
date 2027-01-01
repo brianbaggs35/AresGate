@@ -1,5 +1,6 @@
 import * as aiApi from '@/api/ai'
 import * as clearingApi from '@/api/aiClearing'
+import * as contextApi from '@/api/aiContext'
 import * as denialsApi from '@/api/aiDenials'
 import { ApiError } from '@/api/client'
 import AiProviderForm from '@/components/AiProviderForm.vue'
@@ -26,6 +27,11 @@ async function open(answer: aiApi.Ai | Error = ai()) {
   const use = vi.spyOn(aiApi, 'useAi')
   vi.spyOn(clearingApi, 'fetchClearing').mockResolvedValue(clearing())
   vi.spyOn(denialsApi, 'fetchDenials').mockResolvedValue({ items: [], days: 30 })
+  vi.spyOn(contextApi, 'fetchNetworkContext').mockResolvedValue({
+    text: '',
+    max_length: 4000,
+    updated_at: null,
+  })
   const mounted = await mountWithPlugins(AiSettingsView, { signedIn: 'admin', withApp: true })
   await flushPromises()
   const find = (selector: string) => mounted.wrapper.find(`[data-test="${selector}"]`)
@@ -191,6 +197,7 @@ describe('AiSettingsView', () => {
     expect(wrapper.findAll('[data-test="section-title"]').map((title) => title.text())).toEqual([
       'AI provider',
       'What the provider sees',
+      'About your network',
       'Clearing',
       'Denied suggestions',
     ])

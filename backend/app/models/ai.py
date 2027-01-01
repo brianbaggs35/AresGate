@@ -85,6 +85,10 @@ class AiSettings(Base):
     provider: Mapped[str | None] = mapped_column(
         String(32), ForeignKey("ai_providers.provider", ondelete="SET NULL"), default=None
     )
+    # What the owner has written about their network, which every question is given
+    # (app/ai/network_context.py).
+    network_context: Mapped[str] = mapped_column(Text, default="", server_default="")
+    network_context_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

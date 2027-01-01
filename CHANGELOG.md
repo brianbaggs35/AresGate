@@ -6,8 +6,17 @@ Every release's notes are here, newest first. The format follows
 
 ## 0.2.8
 
+### Added
+
+- **Tell the AI about your network.** **Settings > AI > About your network** takes what is normal
+  there and what matters, in your own words. Readings of incidents, the agents and the assistant
+  are all given it, under the same redaction as everything else, and **Show what is sent** shows
+  what your provider would read.
+
 ### Changed
 
+- The short *Anything else about your network* field under Threat detection moved there, with what
+  you had written in it.
 - The version is 0.2.8.
 
 ## 0.2.7

@@ -165,9 +165,7 @@ onBeforeUnmount(() => {
     <ThreatNetworkCard
       v-model:exposure="draft.exposure"
       v-model:ports="draft.exposed_ports"
-      v-model:notes="draft.notes"
       :max-ports="kept.max_ports"
-      :max-notes="kept.max_notes"
     />
     <ThreatEffect
       :preview="preview"

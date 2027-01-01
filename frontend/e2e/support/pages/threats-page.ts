@@ -170,7 +170,8 @@ export class ThreatSettingsPage {
   readonly clearSentence: Locator
   readonly ports: Locator
   readonly portsError: Locator
-  readonly notes: Locator
+  /** Where anything else about the network is written. */
+  readonly contextLink: Locator
   readonly effectSentence: Locator
   readonly effectIdle: Locator
   readonly effectTable: Locator
@@ -189,7 +190,7 @@ export class ThreatSettingsPage {
     this.clearSentence = page.getByTestId('clear-sentence')
     this.ports = page.getByTestId('threat-ports').getByRole('textbox')
     this.portsError = page.getByTestId('threat-ports').locator('.v-messages')
-    this.notes = page.getByTestId('threat-notes').getByRole('textbox')
+    this.contextLink = page.getByTestId('threat-context-link')
     const card = page.getByTestId('threat-effect-card')
     this.effectSentence = card.getByTestId('effect-sentence')
     this.effectIdle = card.getByTestId('effect-idle')

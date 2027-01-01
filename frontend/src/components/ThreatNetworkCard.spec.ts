@@ -1,11 +1,11 @@
-import { VRadioGroup, VTextarea, VTextField } from 'vuetify/components'
+import { VRadioGroup, VTextField } from 'vuetify/components'
 
 import ThreatNetworkCard from '@/components/ThreatNetworkCard.vue'
 import { mountWithPlugins } from '@/test/mount'
 
 async function show(props: Record<string, unknown> = {}) {
   const mounted = await mountWithPlugins(ThreatNetworkCard, {
-    props: { exposure: 'some', ports: [22, 443], notes: '', maxPorts: 3, maxNotes: 500, ...props },
+    props: { exposure: 'some', ports: [22, 443], maxPorts: 3, ...props },
   })
   const find = (selector: string) => mounted.wrapper.find(`[data-test="${selector}"]`)
   const ports = () => mounted.wrapper.findComponent(VTextField)
@@ -30,15 +30,18 @@ describe('ThreatNetworkCard', () => {
     }
   })
 
+  it('points at where anything else about the network is written', async () => {
+    const { find } = await show()
+
+    expect(find('threat-context-link').attributes('href')).toBe('/settings/ai')
+  })
+
   it('tells the page what is chosen', async () => {
     const { wrapper } = await show()
 
     wrapper.findComponent(VRadioGroup).vm.$emit('update:modelValue', 'none')
-    wrapper.findComponent(VTextarea).vm.$emit('update:modelValue', 'A web server')
-    wrapper.findComponent(VTextarea).vm.$emit('update:modelValue', null)
 
     expect(wrapper.emitted('update:exposure')).toEqual([['none']])
-    expect(wrapper.emitted('update:notes')).toEqual([['A web server'], ['']])
   })
 
   it('reads the ports as they are typed', async () => {

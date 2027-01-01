@@ -1,4 +1,4 @@
-import { VRadioGroup, VSlider, VSwitch, VTextarea, VTextField } from 'vuetify/components'
+import { VRadioGroup, VSlider, VSwitch, VTextField } from 'vuetify/components'
 
 import { ApiError } from '@/api/client'
 import * as settingsApi from '@/api/threatSettings'
@@ -149,7 +149,6 @@ describe('ThreatSettingsView', () => {
         ai_confirms: true,
         exposure: 'unknown',
         exposed_ports: [],
-        notes: '',
         important_drop: 10,
         low_raise: 0,
         quiet_knocking: true,
@@ -233,7 +232,6 @@ describe('ThreatSettingsView', () => {
     wrapper.findAllComponents(VSwitch)[0]?.vm.$emit('update:modelValue', false)
     wrapper.findAllComponents(VSwitch)[2]?.vm.$emit('update:modelValue', false)
     wrapper.findComponent(VRadioGroup).vm.$emit('update:modelValue', 'none')
-    wrapper.findComponent(VTextarea).vm.$emit('update:modelValue', 'A web server')
     await settle()
     await wait()
 
@@ -243,7 +241,6 @@ describe('ThreatSettingsView', () => {
         ai_confirms: false,
         quiet_knocking: false,
         exposure: 'none',
-        notes: 'A web server',
       }),
       'a-security-token',
     )

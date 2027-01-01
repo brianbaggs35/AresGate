@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.agents import settings as agent_settings
-from app.ai import limits, redaction, service, wire
+from app.ai import limits, network_context, redaction, service, wire
 from app.ai.catalog import Kind, ProviderDef
 from app.ai.catalog import provider as provider_def
 from app.ai.redaction import Level, Redactor
@@ -149,15 +149,17 @@ def effective_level(definition: ProviderDef, chosen: str) -> Level:
     return level
 
 
-def system_for(level: Level, system: str, start: str = "") -> str:
+def system_for(level: Level, system: str, start: str = "", notes: str = "") -> str:
     """The start of every prompt: the notice about evidence, what the stand-ins are (where there
-    are any), what is the same for all questions of its kind if there is any, and then what this
-    question needs."""
+    are any), what is the same for all questions of its kind if there is any, what the owner has
+    said of their network if they have, and then what this question needs."""
     parts = [redaction.DATA_NOTICE]
     if level is not Level.LOCAL:
         parts.append(redaction.GLOSSARY)
     if start:
         parts.append(start)
+    if notes:
+        parts.append(network_context.block(notes))
     return "\n\n".join([*parts, system])
 
 
@@ -247,15 +249,21 @@ def prepare(
         users=question.users,
         secrets=[key] if key else [],
     )
+    # What the owner has said of their network goes with every question, whatever it is for.
+    written = network_context.load(db, now)
+    network_context.learn(db, redactor, written)
     prompt = redactor.finish(question.build(redactor))
     start = redactor.finish(question.start(redactor)) if question.start else ""
+    notes = network_context.shown(redactor, written) if written else ""
+    if within := network_context.membership(db, notes, prompt):
+        prompt = f"{prompt}\n{within}"
     return Prepared(
         question=question,
         definition=definition,
         model=model or row.model,
         target=target,
         level=level,
-        system=system_for(level, question.system, start),
+        system=system_for(level, question.system, start, notes),
         prompt=prompt,
         redactor=redactor,
     )

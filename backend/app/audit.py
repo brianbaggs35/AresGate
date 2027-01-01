@@ -53,6 +53,7 @@ class Action(StrEnum):
     INTEGRATION_TESTED = "integration.tested"
     INTEGRATION_LOG_CLEARED = "integration.log_cleared"
     AI_PROVIDER_SAVED = "ai.provider_saved"
+    AI_CONTEXT_CHANGED = "ai.context_changed"
     AI_PROVIDER_REMOVED = "ai.provider_removed"
     AI_PROVIDER_TESTED = "ai.provider_tested"
     AI_MODELS_FETCHED = "ai.models_fetched"

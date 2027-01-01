@@ -13,6 +13,12 @@ export class AiSettingsPage {
   readonly choosePrompt: Locator
   /** Shown when the page could not be loaded. */
   readonly error: Locator
+  /** What the owner tells the AI about their network, and what goes with it. */
+  readonly contextText: Locator
+  readonly contextSave: Locator
+  readonly contextSaved: Locator
+  readonly contextShow: Locator
+  readonly contextPreview: Locator
 
   constructor(private readonly page: Page) {
     this.enabled = page.getByTestId('ai-enabled').getByRole('checkbox')
@@ -22,6 +28,11 @@ export class AiSettingsPage {
     this.headings = page.getByRole('heading', { level: 2 })
     this.choosePrompt = page.getByTestId('ai-choose')
     this.error = page.getByTestId('ai-error')
+    this.contextText = page.getByTestId('network-context-text').getByRole('textbox')
+    this.contextSave = page.getByTestId('network-context-save')
+    this.contextSaved = page.getByTestId('network-context-saved')
+    this.contextShow = page.getByTestId('network-context-show')
+    this.contextPreview = page.getByTestId('network-context-preview')
   }
 
   /**

@@ -276,7 +276,6 @@ export function draftOf(kept: ThreatSettings): ThreatDraft {
     ai_confirms: kept.ai_confirms,
     exposure: kept.exposure,
     exposed_ports: [...kept.exposed_ports],
-    notes: kept.notes,
     important_drop: kept.important_drop,
     low_raise: kept.low_raise,
     quiet_knocking: kept.quiet_knocking,
@@ -291,7 +290,6 @@ export function sameDraft(one: ThreatDraft, other: ThreatDraft): boolean {
     one.clear_from === other.clear_from &&
     one.ai_confirms === other.ai_confirms &&
     one.exposure === other.exposure &&
-    one.notes === other.notes &&
     one.important_drop === other.important_drop &&
     one.low_raise === other.low_raise &&
     one.quiet_knocking === other.quiet_knocking &&

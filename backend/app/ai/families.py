@@ -356,7 +356,7 @@ def question_for(db: Session, ids: list[int]) -> tuple[Question, list[Facts]]:
             about=about(len(found)),
             schema=SCHEMA,
             max_tokens=120 * len(found) + 200,
-            start=lambda redactor: brief.start(redactor, tuning),
+            start=lambda _: brief.start(tuning),
         ),
         found,
     )
